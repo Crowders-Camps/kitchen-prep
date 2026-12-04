@@ -193,6 +193,24 @@ td.note input{width:100%;min-width:150px;font-size:14px;border-color:var(--line)
 .al span{min-width:26px;text-align:center;font-size:12px;font-weight:800;border-radius:999px;padding:1px 6px;border:2px solid var(--flag);background:var(--al-bg);color:var(--flag-ink)}
 .al span.off{background:none;border-color:transparent;color:var(--faint);font-weight:600}
 .al.diet span{background:var(--green-700);border-color:var(--green-700);color:#fff;padding:1px 9px}
+tr.flr td{border-top:0;padding-top:3px;padding-bottom:3px;font-size:14px}
+tr.flr td.item{padding-left:30px;font-weight:600}
+tr.flr td.item .pct{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:800;margin-left:6px}
+tr.fled td{background:var(--soft);border-top:0}
+.flgrid{display:flex;flex-direction:column;gap:8px;max-width:560px;padding:6px 0}
+.flr2{display:flex;gap:8px;align-items:center}
+.flr2 input[type=text]{flex:1 1 auto;min-width:0}
+.flr2 input[type=number]{width:84px}
+.flfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fltot{font-weight:800;font-variant-numeric:tabular-nums}
+.fltot.bad{color:var(--flag-fill-fg);background:var(--flag-fill);border-radius:var(--r-sm);padding:2px 8px}
+.flhint{font-size:13px;color:var(--muted)}
+td.item .flbtn{display:inline-flex;margin-top:4px}
+
+.calsrc{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.calsrc .chk{display:flex;gap:8px;align-items:center;font-weight:700}
+.calhint{margin:0;font-size:13px;color:var(--muted)}
+.calhint.bad{color:var(--flag-fill-fg);background:var(--flag-fill);border-radius:var(--r-sm);padding:4px 8px;font-weight:700}
 tr.sub td{background:var(--flag-band);color:var(--flag-ink);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:13px;padding:8px 22px;border-top:0}
 .addrow{display:flex;flex-wrap:wrap;gap:10px;padding:14px 22px 20px;align-items:center;border-top:1px solid var(--line)}
 .addrow input{flex:1 1 220px;max-width:420px;border-radius:999px;padding:8px 18px;min-height:44px}
@@ -610,12 +628,19 @@ body.vopen{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 300px)}
         <div class="tot main"><b id="t_rs">0</b><span>Ridge + Springs</span></div>
         <div class="tot sm"><b id="t_m">0</b><span>South Mtn</span></div>
       </div>
+      <div class="calsrc">
+        <label class="chk"><input type="checkbox" id="calOn"> Use Master Calendar meal counts</label>
+        <p class="calhint">Campers come from each meal's count on the Master Calendar (confirmed groups only). Staff above are added on top. A camper number you type on a meal still wins. Gluten free stays as typed.</p>
+        <p class="calhint" id="calInfo" role="status"></p>
+      </div>
     </div>
     <div class="formula">
       <b>How prep is figured</b><br>
       Prep = <code>ROUNDUP(meal campers ÷ servings per case)</code><br>
       Send to Springs = <code>ROUNDUP(Springs total ÷ servings per case)</code><br>
-      South Mountain meals have no Send to Springs column. Allergy prep = that meal's GF count. Items with no servings print as AS NEEDED.
+      South Mountain meals have no Send to Springs column. Allergy prep = that meal's GF count. Items with no servings print as AS NEEDED.<br>
+      Flavors (set per item in the Index): each flavor = <code>ROUNDUP(meal campers × flavor % ÷ servings per case)</code>. The main line keeps its total.<br>
+      With Master Calendar counts on, meal campers = that meal's confirmed group count + staff, per campus.
     </div>
   </aside>
   <aside class="panel invpanel" id="invPanel" aria-label="Inventory summary"></aside>
@@ -721,12 +746,48 @@ function disp(name){return String(name||'').replace(/^\([A-Z]+\)\s*/,'').trim();
 function lineName(l){const it=item(l.ref); return disp(it?it.name:l.name);}
 function C(f){return +S.counts[f]||0;}
 function tot(){const r=C('rg')+C('rs'), s=C('sg')+C('ss'), m=C('mg')+C('ms'); return {r,s,m,rs:r+s};}
+/* ---------- Master Calendar meal counts (preview) ----------
+   Reads the public calendar file (same site, refreshed each morning by the CampWise sync).
+   Meal items: {d:date, g:'meal', n:'Breakfast'|'Lunch'|'Dinner', c:count, p:1 when not confirmed}.
+   Only confirmed meals from confirmed events count. Read only: nothing here is pushed live. */
+const CAL={by:null, built:'', err:'', loading:false};
+const CAL_CAMP={ridge:'RIDGE',springs:'SPRINGS',smcc:'SM'}, STAFF_F={RIDGE:'rs',SPRINGS:'ss',SM:'ms'};
+const CAL_URL='/crowders-calendar/data.js';
+function calParse(txt){
+  const a=txt.indexOf('{'), b=txt.lastIndexOf('}'); if(a<0||b<a) throw new Error('bad file');
+  const d=JSON.parse(txt.slice(a,b+1)), by={};
+  (d.events||[]).forEach(e=>{ const camp=CAL_CAMP[e.camp]; if(!camp||e.status==='P') return;
+    (e.items||[]).forEach(it=>{ if(it.g!=='meal'||it.p||!(+it.c>0)) return; const m=String(it.n||'').toUpperCase(); if(!MEALS.includes(m)) return;
+      const x=((by[it.d]=by[it.d]||{})[m]=by[it.d][m]||{})[camp]=by[it.d][m][camp]||{n:0,g:0}; x.n+=+it.c; x.g+=1; }); });
+  return {by, built:String(d.built||'')};
+}
+async function calLoad(){
+  CAL.loading=true; renderCalInfo();
+  try{ const r=await fetch(CAL_URL,{cache:'no-cache'}); if(!r.ok) throw new Error('HTTP '+r.status);
+    const out=calParse(await r.text()); CAL.by=out.by; CAL.built=out.built; CAL.err=''; }
+  catch(e){ CAL.by=null; CAL.err='Could not load the Master Calendar, so typed counts are used.'; }
+  CAL.loading=false; renderCalInfo(); if(S.tab!=='INDEX'&&!PREF.inv) renderView();
+}
+function calOn(){return PREF.cal!==false&&!!CAL.by;}
+function campsOf(sv){return sv==='RIDGE'?['RIDGE']:sv==='SPRINGS'?['SPRINGS']:sv==='SM'?['SM']:['RIDGE','SPRINGS'];}
+function calCount(ds,m,c){const x=CAL.by&&CAL.by[ds]&&CAL.by[ds][m]&&CAL.by[ds][m][c]; return x?x.n:0;}
+function calGroups(ds,m,c){const x=CAL.by&&CAL.by[ds]&&CAL.by[ds][m]&&CAL.by[ds][m][c]; return x?x.g:0;}
+function calHead(k,camps){const [ds,m]=k.split(' '); return camps.reduce((a,c)=>a+calCount(ds,m,c)+C(STAFF_F[c]),0);}
+function springsHead(k){return calOn()?calHead(k,['SPRINGS']):tot().s;}
+function calNote(k){const [ds,m]=k.split(' '), cs=campsOf(serveOf(k));
+  const g=cs.reduce((a,c)=>a+calCount(ds,m,c),0), st=cs.reduce((a,c)=>a+C(STAFF_F[c]),0), n=cs.reduce((a,c)=>a+calGroups(ds,m,c),0);
+  return n?'from Master Calendar: '+g+' in '+n+' group'+(n===1?'':'s')+' + '+st+' staff':'Master Calendar has no confirmed groups for this meal · '+st+' staff';}
+function renderCalInfo(){
+  const cb=document.getElementById('calOn'), el=document.getElementById('calInfo'); if(!cb||!el) return;
+  cb.checked=PREF.cal!==false; el.classList.toggle('bad',!!CAL.err&&PREF.cal!==false);
+  el.textContent=PREF.cal===false?'Off on this device. Typed counts are used.':CAL.loading?'Loading the Master Calendar…':CAL.err?CAL.err:CAL.by?(CAL.built||'Master Calendar loaded.'):'';
+}
 function locOf(k){ if(S.loc[k]) return S.loc[k]; const [ds,m]=k.split(' '); return RIDGE_MEALS.includes(weekdayOf(ds)+' '+m)?'RIDGE':'SPRINGS'; }
 function serveOf(k){return S.serve[k]||'BOTH';}
 function campusesFor(k){const s=serveOf(k); return s==='BOTH'?['RIDGE','SPRINGS']:[s];}
 function hasSend(k){return serveOf(k)!=='SM';}
 function isOn(k){return !S.off[k];}
-function baseHead(k){const T=tot(), s=serveOf(k); return s==='RIDGE'?T.r:s==='SPRINGS'?T.s:s==='SM'?T.m:T.rs;}
+function baseHead(k){const T=tot(), s=serveOf(k); if(calOn()) return calHead(k,campsOf(s)); return s==='RIDGE'?T.r:s==='SPRINGS'?T.s:s==='SM'?T.m:T.rs;}
 function mealGF(k){const s=serveOf(k); return s==='RIDGE'?C('gfr'):s==='SPRINGS'?C('gfs'):s==='SM'?C('gfm'):C('gfr')+C('gfs');}
 function hasOverride(k){const v=S.mealCount[k]; return !(v===undefined||v===null||v==='');}
 function mealHead(k){return hasOverride(k)?+S.mealCount[k]:baseHead(k);}
@@ -735,12 +796,29 @@ function cases(n,spc){return Math.ceil(n/spc - 1e-9);}
 function calc(line,k){
   const it=item(line.ref), T=tot(), sv=serveOf(k);
   if(line.ov){ const an=/AS NEEDED/i.test(line.ov);
-    return {prep:line.ov, send:sv==='RIDGE'?'—':an?'AS NEEDED':sv==='SPRINGS'?line.ov:(it&&it.spc?cases(T.s,it.spc)+' '+it.unit:'—'), kind:an?'asneeded':'manual'}; }
+    return {prep:line.ov, send:sv==='RIDGE'?'—':an?'AS NEEDED':sv==='SPRINGS'?line.ov:(it&&it.spc?cases(springsHead(k),it.spc)+' '+it.unit:'—'), kind:an?'asneeded':'manual'}; }
   if(line.gf){ const gs=C('gfs'); return {prep:servings(mealGF(k)), send:sv==='RIDGE'?'—':gs?servings(gs):'—', kind:'calc'}; }
   if(!it||!it.spc) return {prep:'AS NEEDED', send:sv==='RIDGE'?'—':'AS NEEDED', kind:'asneeded'};
   const prep=cases(mealHead(k),it.spc)+' '+it.unit;
-  return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(T.s,it.spc)+' '+it.unit, kind:'calc'};
+  return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(springsHead(k),it.spc)+' '+it.unit, kind:'calc'};
 }
+/* ---------- flavor split (preview) ----------
+   Flavors are set on the index item: catalog item fl:[{n:name, p:percent}]. Every menu line
+   using that item shows them. Each flavor gets
+   ROUNDUP(meal campers x percent / servings per case), same rule as the main line.
+   With an override, allergy prep or no servings, flavors show their percent only. */
+function flRaw(it){return it&&Array.isArray(it.fl)?it.fl:[];}
+function flList(line){const it=item(line.ref); return flRaw(it).filter(f=>f&&(String(f.n||'').trim()||(f.p!==''&&f.p!=null)));}
+function flSumIt(it){return flRaw(it).reduce((a,f)=>a+(+f.p||0),0);}
+function flPct(f){const v=+f.p; return isFinite(v)&&v>0?Math.round(v*10)/10:0;}
+function calcFl(line,k,f){
+  const it=item(line.ref), T=tot(), sv=serveOf(k), p=flPct(f)/100;
+  if(line.ov||line.gf||!it||!it.spc){ const t=flPct(f)+'%'; return {prep:t, send:sv==='RIDGE'?'—':t, kind:'asneeded'}; }
+  const prep=cases(mealHead(k)*p,it.spc)+' '+it.unit;
+  return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(springsHead(k)*p,it.spc)+' '+it.unit, kind:'calc'};
+}
+let flOpen=null;
+function flTidy(it){const f=flRaw(it).filter(x=>x&&(String(x.n||'').trim()||(x.p!==''&&x.p!=null))).map(x=>({n:String(x.n||'').trim().toUpperCase(),p:x.p})); if(f.length) it.fl=f; else delete it.fl;}
 
 /* ---------- meal times + notes per campus ---------- */
 function mtGet(k,c){const m=k.split(' ')[1]; const v=(S.mt[k]||{})[c]; return {time:v&&v.time!=null?v.time:DEF_TIME[m], note:v&&v.note||''};}
@@ -804,13 +882,36 @@ const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><
 function rowHtml(line,k,i){
   const it=item(line.ref), c=calc(line,k), nm=lineName(line);
   const sub=it&&it.spc?it.spc+' per '+it.unit.toLowerCase():(it?'no servings in index':'not in index');
-  return '<tr data-k="'+k+'" data-i="'+i+'"><td class="gripc"><button class="grip" type="button" data-grip title="Drag to reorder. Arrow keys also move it." aria-label="Move '+esc(nm)+'">'+GRIP+'</button></td><td class="item">'+esc(nm)+'<small>'+esc(sub)+'</small></td>'
+  return '<tr data-k="'+k+'" data-i="'+i+'"><td class="gripc"><button class="grip" type="button" data-grip title="Drag to reorder. Arrow keys also move it." aria-label="Move '+esc(nm)+'">'+GRIP+'</button></td><td class="item">'+esc(nm)+'<small>'+esc(sub)+(flList(line).length?' · '+flList(line).length+' flavors (set in Index)':'')+'</small></td>'
    +'<td class="prep"><span class="calc '+c.kind+'">'+esc(c.prep)+'</span><input type="text" data-ov="'+i+'" value="'+esc(line.ov||'')+'" placeholder="override" aria-label="Override prep for '+esc(nm)+'"></td>'
    +'<td>'+esc(it&&it.size||'')+'</td>'
    +'<td class="note"><input type="text" data-note="'+i+'" value="'+esc(line.note||'')+'" aria-label="Notes for '+esc(nm)+'"></td>'
    +(hasSend(k)?'<td class="send">'+esc(c.send)+'</td>':'')+alCells(it)
-   +'<td><button class="x" type="button" data-del="'+i+'" aria-label="Remove '+esc(nm)+'">×</button></td></tr>';
+   +'<td><button class="x" type="button" data-del="'+i+'" aria-label="Remove '+esc(nm)+'">×</button></td></tr>'
+   +flRows(line,k,false);
 }
+function flRows(line,k,ro){
+  const send=hasSend(k);
+  return flList(line).map(f=>{const c=calcFl(line,k,f);
+    return '<tr class="flr">'+(ro?'<td class="rock"></td>':'<td></td>')+'<td class="item">↳ '+esc(String(f.n||'').toUpperCase()||'(no name)')+'<span class="pct">'+flPct(f)+'%</span></td>'
+      +'<td class="prep"><span class="calc '+c.kind+'">'+esc(c.prep)+'</span></td><td></td><td></td>'+(send?'<td class="send">'+esc(c.send)+'</td>':'')+'<td></td><td></td>'+(ro?'':'<td></td>')+'</tr>';}).join('');
+}
+function flEditor(it){
+  const fl=flRaw(it), sum=Math.round(flSumIt(it)*10)/10, bad=fl.length&&Math.abs(sum-100)>0.05;
+  return '<tr class="fled" data-flid="'+it.id+'"><td colspan="12"><div class="flgrid">'
+    +'<b>Flavors for '+esc(disp(it.name))+'</b>'
+    +'<span class="flhint">Every menu with this item shows these flavors. Each flavor = ROUNDUP(meal campers × % ÷ servings per case).</span>'
+    +fl.map((f,j)=>'<div class="flr2"><input type="text" id="fln_'+it.id+'_'+j+'" data-fln="'+j+'" value="'+esc(f.n||'')+'" placeholder="Flavor, like CHERRY" aria-label="Flavor '+(j+1)+' name">'
+      +'<input type="number" min="0" max="100" step="any" data-flp="'+j+'" value="'+esc(f.p??'')+'" aria-label="Flavor '+(j+1)+' percent"><span aria-hidden="true">%</span>'
+      +'<button class="x" type="button" data-flx="'+j+'" aria-label="Remove flavor '+(j+1)+'">×</button></div>').join('')
+    +'<div class="flfoot"><button class="btn small" type="button" data-fladd>Add flavor</button>'
+    +'<button class="btn small quiet" type="button" data-fleven'+(fl.length>1?'':' disabled')+'>Split evenly</button>'
+    +'<span class="fltot'+(bad?' bad':'')+'" role="status">Total '+sum+'%'+(bad?' (should be 100%)':'')+'</span>'
+    +'<button class="btn small primary" type="button" data-fldone>Done</button></div>'
+    +'<span class="flhint">Flavors round up to whole cases each, so they can add up to more than the main line.</span>'
+    +'</div></td></tr>';
+}
+
 function ticket(d,m){
   const k=K(d,m), lines=S.menus[k]||[], loc=locOf(k), sv=serveOf(k), on=isOn(k), kid=k.replace(' ','_');
   const overridden=hasOverride(k), send=hasSend(k), cols=send?9:8;
@@ -836,7 +937,7 @@ function ticket(d,m){
    +(copyK===k?copyPanel(k):'')
    +'<div class="tbar"><span class="meta">Campus</span>'+seg
    +'<span class="meta"><label for="hc_'+kid+'">Campers</label><input type="number" min="0" id="hc_'+kid+'" data-hc value="'+mealHead(k)+'" class="'+(overridden?'is-ovr':'')+'">'
-   +(overridden?'<span class="ovr">override (calc '+baseHead(k)+')</span><button class="btn small quiet" type="button" data-hcreset>Reset</button>':'<span class="hint">from '+(sv==='BOTH'?'Ridge + Springs':CAMP_NAME[sv])+' total</span>')+'</span>'
+   +(overridden?'<span class="ovr">override (calc '+baseHead(k)+')</span><button class="btn small quiet" type="button" data-hcreset>Reset</button>':'<span class="hint">'+(calOn()?esc(calNote(k)):'from '+(sv==='BOTH'?'Ridge + Springs':CAMP_NAME[sv])+' total')+'</span>')+'</span>'
    +'<span class="meta">GF '+mealGF(k)+'</span></div>'
    +'<div class="tplbar"><label class="tplpick"><span class="lbl">Menu template</span><select data-tpl id="tpl_'+kid+'">'+tplOptions(m)+'</select></label>'
    +'<span class="hint">Swaps in the template’s items. Campus, campers and times stay as they are.</span>'
@@ -879,7 +980,7 @@ function ticketRO(d,m){
   if(!isOn(k)) return '<section class="ticket off ro"><div class="thead"><h3>'+m+'</h3><span class="meta">Not served</span></div></section>';
   const camps=campusesFor(k).filter(c=>PREF.campus==='all'||c===FC[PREF.campus]);
   const tl='<div class="mt">'+camps.map(c=>{const v=mtGet(k,c); return '<div class="mtrow ro"><span class="camptag '+c+'">'+CAMP_NAME[c]+'</span><b class="rotime">'+esc(fmt12(v.time)||'—')+'</b>'+(v.note?'<span class="ronote">'+esc(v.note)+'</span>':'')+'</div>';}).join('')+'</div>';
-  const row=l=>{const it=item(l.ref), c=calc(l,k); return '<tr><td class="rock"><span class="box" aria-hidden="true"></span></td><td class="item">'+esc(lineName(l))+'</td><td class="prep"><span class="calc '+c.kind+'">'+esc(c.prep)+'</span></td><td>'+esc(it&&it.size||'')+'</td><td>'+esc(l.note||'')+'</td>'+(send?'<td class="send">'+esc(c.send)+'</td>':'')+alCells(it)+'</tr>';};
+  const row=l=>{const it=item(l.ref), c=calc(l,k); return '<tr><td class="rock"><span class="box" aria-hidden="true"></span></td><td class="item">'+esc(lineName(l))+'</td><td class="prep"><span class="calc '+c.kind+'">'+esc(c.prep)+'</span></td><td>'+esc(it&&it.size||'')+'</td><td>'+esc(l.note||'')+'</td>'+(send?'<td class="send">'+esc(c.send)+'</td>':'')+alCells(it)+'</tr>'+flRows(l,k,true);};
   const main=lines.filter(l=>!l.gf), gf=lines.filter(l=>l.gf), cols=send?8:7;
   const body=lines.length?'<div class="tscroll"><table class="rotable"><thead><tr><th></th><th>Item</th><th>Prep</th><th>Serving</th><th>Notes</th>'+(send?'<th>To Springs</th>':'')+'<th>Allergens</th><th>Diet</th></tr></thead><tbody>'
     +main.map(row).join('')+(gf.length?'<tr class="sub"><td colspan="'+cols+'">Allergy prep · '+mealGF(k)+' GF</td></tr>'+gf.map(row).join(''):'')+'</tbody></table></div>':'<div class="empty">No items.</div>';
@@ -1112,13 +1213,15 @@ function idxRow(it){
    +'<td><input type="text" class="w-meal" data-f="meal" value="'+esc(it.meal)+'" aria-label="Usual meal for '+n+'"></td>'
    +'<td><div class="cks">'+AL.map((a,i)=>'<label class="ck" title="'+a+'"><input type="checkbox" data-f="al'+i+'"'+(it.al[i]?' checked':'')+' aria-label="'+a+' in '+n+'"><span>'+AL_SHORT[i]+'</span></label>').join('')+'</div></td>'
    +'<td><div class="cks diet"><label class="ck" title="Vegetarian"><input type="checkbox" data-f="veg"'+(it.veg?' checked':'')+' aria-label="Vegetarian: '+n+'"><span>V</span></label><label class="ck" title="Vegan"><input type="checkbox" data-f="vegan"'+(it.vegan?' checked':'')+' aria-label="Vegan: '+n+'"><span>VG</span></label></div></td>'
+   +'<td><button class="btn small quiet flbtn" type="button" data-flit="'+id+'" aria-expanded="'+(flOpen===id)+'">'+(flRaw(it).length?'Flavors ('+flRaw(it).length+')':'Add flavors')+'</button></td>'
    +'<td><label class="ck ret" title="Retired items stay in the index but don’t show up when adding to a menu"><input type="checkbox" data-f="retired"'+(isRetired(it)?' checked':'')+' aria-label="Retired: '+n+'"><span>Retired</span></label></td>'
-   +'<td><button class="x" type="button" data-delitem="'+id+'" aria-label="Delete '+n+'">×</button></td></tr>';
+   +'<td><button class="x" type="button" data-delitem="'+id+'" aria-label="Delete '+n+'">×</button></td></tr>'
+   +(flOpen===id?flEditor(it):'');
 }
 function idxRowsHtml(){
   const q=idxQ;
   const list=S.catalog.filter(it=>!q||(it.name+' '+it.cbi).toUpperCase().includes(q)).slice().sort((a,b)=>disp(a.name).localeCompare(disp(b.name))||a.name.localeCompare(b.name));
-  return list.length?list.map(idxRow).join(''):'<tr><td colspan="11" class="empty">No items match “'+esc(q)+'”.</td></tr>';
+  return list.length?list.map(idxRow).join(''):'<tr><td colspan="12" class="empty">No items match “'+esc(q)+'”.</td></tr>';
 }
 function idxTabsHtml(){ const cur=PREF.idxTab==='templates'?'templates':'items';
   return '<div class="seg idxseg" role="tablist" aria-label="Index sections">'
@@ -1146,7 +1249,7 @@ function renderIndex(){
    +'<fieldset class="flags"><legend class="lbl">Dietary</legend><label class="chk"><input type="checkbox" id="ni_veg"> Vegetarian</label><label class="chk"><input type="checkbox" id="ni_vegan"> Vegan</label></fieldset>'
    +'<div class="nfoot"><button class="btn primary" type="submit">Add to index</button><span class="nmsg" id="ni_msg" role="status"></span></div></form>'
    +'<div class="addrow idxbar"><input type="text" id="idxq" placeholder="Search name or CBI #" value="'+esc(idxQ)+'" aria-label="Search index"><span class="hint">Allergens: E egg · D dairy · G gluten · SE sesame · SO soy</span></div>'
-   +'<div class="tscroll"><table class="idxtable"><thead><tr><th>Item</th><th>CBI #</th><th>Servings / case</th><th>Unit</th><th id="atHead">At '+tot().rs+'</th><th>Serving size</th><th>Usual meal</th><th>Allergens</th><th>Diet</th><th>Status</th><th></th></tr></thead><tbody id="idxBody">'+idxRowsHtml()+'</tbody></table></div></div>';
+   +'<div class="tscroll"><table class="idxtable"><thead><tr><th>Item</th><th>CBI #</th><th>Servings / case</th><th>Unit</th><th id="atHead">At '+tot().rs+'</th><th>Serving size</th><th>Usual meal</th><th>Allergens</th><th>Diet</th><th>Flavors</th><th>Status</th><th></th></tr></thead><tbody id="idxBody">'+idxRowsHtml()+'</tbody></table></div></div>';
 
   bindIdxTabs();
   document.getElementById('idxq').oninput=(e)=>{idxQ=e.target.value.trim().toUpperCase(); document.getElementById('idxBody').innerHTML=idxRowsHtml();};
@@ -1166,7 +1269,25 @@ function renderIndex(){
     if(f==='name'||f==='spc'||f==='unit'||f==='meal'||f==='retired') buildCatalog();
     tr.classList.add('saved'); setTimeout(()=>tr.classList.remove('saved'),700);
   });
+  const flRe=(id,focus)=>{ tb.innerHTML=idxRowsHtml(); if(focus) refocus(focus); };
+  tb.addEventListener('input',e=>{ const el=e.target, ed=el.closest('tr.fled'); if(!ed) return; const it=item(+ed.dataset.flid); if(!it) return;
+    if(el.dataset.fln!=null){ it.fl[+el.dataset.fln].n=el.value.toUpperCase(); save(); }
+    else if(el.dataset.flp!=null){ const v=el.value; it.fl[+el.dataset.flp].p=v===''||!isFinite(+v)?'':Math.max(0,Math.min(100,+v)); save();
+      const sum=Math.round(flSumIt(it)*10)/10, bad=Math.abs(sum-100)>0.05, t=ed.querySelector('.fltot'); t.textContent='Total '+sum+'%'+(bad?' (should be 100%)':''); t.classList.toggle('bad',bad); } });
   tb.addEventListener('click',e=>{
+    const fb=e.target.closest('[data-flit]');
+    if(fb){ const id=+fb.dataset.flit, it=item(id);
+      if(flOpen===id){ flTidy(it); flOpen=null; save(); flRe(id,'[data-flit="'+id+'"]'); return; }
+      if(flOpen!=null&&item(flOpen)) flTidy(item(flOpen));
+      flOpen=id; if(!flRaw(it).length) it.fl=[{n:'',p:''},{n:'',p:''}]; flRe(id,'#fln_'+id+'_0'); return; }
+    const ed=e.target.closest('tr.fled');
+    if(ed){ const id=+ed.dataset.flid, it=item(id); if(!it) return;
+      const x=e.target.closest('[data-flx]'); if(x){ it.fl.splice(+x.dataset.flx,1); save(); flRe(id,'[data-flid="'+id+'"] [data-fladd]'); return; }
+      if(e.target.closest('[data-fladd]')){ it.fl.push({n:'',p:''}); flRe(id,'#fln_'+id+'_'+(it.fl.length-1)); return; }
+      if(e.target.closest('[data-fleven]')){ const n=it.fl.length; if(n<2) return; const b=Math.floor(1000/n)/10;
+        it.fl.forEach((f,j)=>f.p=j===0?Math.round((100-b*(n-1))*10)/10:b); save(); flRe(id); return; }
+      if(e.target.closest('[data-fldone]')){ flTidy(it); flOpen=null; save(); flRe(id,'[data-flit="'+id+'"]'); return; }
+      return; }
     const b=e.target.closest('[data-delitem]'); if(!b) return; const id=+b.dataset.delitem, it=item(id);
     if(idxDelArm!==id){ document.querySelectorAll('[data-delitem].armed').forEach(x=>{x.classList.remove('armed'); x.textContent='×';});
       idxDelArm=id; b.classList.add('armed'); b.textContent='Delete?'; return; }
@@ -1665,9 +1786,10 @@ function drawDay(doc,d,first){
     const N=cols.length, colStyles={}; cols.forEach((c,ix)=>colStyles[ix]=c[1]);
     const toRow=l=>{const it=item(l.ref), c=calc(l,k); const a=it?it.al.map(x=>x?'X':''):['','','','',''];
       const r=['',lineName(l),c.prep,it&&it.size||'',l.note||'']; if(send) r.push(c.send); return r.concat(a,[it?(it.vegan?'VG':it.veg?'V':''):'']);};
-    const body=lines.filter(l=>!l.gf).map(toRow);
+    const flPdf=l=>flList(l).map(f=>{const c=calcFl(l,k,f); const r=['','   - '+(String(f.n||'').toUpperCase()||'(no name)')+' ('+flPct(f)+'%)',c.prep,'','']; if(send) r.push(c.send); return r.concat(['','','','','','']);});
+    const body=lines.filter(l=>!l.gf).flatMap(l=>[toRow(l)].concat(flPdf(l)));
     const gfl=lines.filter(l=>l.gf);
-    if(gfl.length){ body.push([{content:'ALLERGY PREP  ·  '+mealGF(k)+' GF',colSpan:N,styles:{fontStyle:'bold',fillColor:[240,240,240],textColor:[150,50,35]}}]); gfl.forEach(l=>body.push(toRow(l))); }
+    if(gfl.length){ body.push([{content:'ALLERGY PREP  ·  '+mealGF(k)+' GF',colSpan:N,styles:{fontStyle:'bold',fillColor:[240,240,240],textColor:[150,50,35]}}]); gfl.forEach(l=>{body.push(toRow(l)); flPdf(l).forEach(r=>body.push(r));}); }
     if(!body.length) body.push([{content:'No items',colSpan:N,styles:{textColor:[120,120,120],fontStyle:'italic'}}]);
     const camps=campusesFor(k).filter(c=>PREF.campus==='all'||c===FC[PREF.campus]), noteLines=camps.map(c=>{const v=mtGet(k,c); return {c,t:fmt12(v.time),n:v.note};});
     if(y>H-140){doc.addPage(); y=48;}
@@ -1971,6 +2093,7 @@ async function connect(){
 
 if(readHash()) savePref(); else { S.week=mondayOf(todayISO()); if(S.tab!=='INDEX') S.tab=weekdayOf(todayISO()); }
 initPanel(); buildCatalog(); applyPrefsUI(); renderTabs(); renderView(); setHash(); renderSync();
+(()=>{const cb=document.getElementById('calOn'); if(cb) cb.onchange=()=>{PREF.cal=cb.checked; savePref(); renderCalInfo(); if(S.tab!=='INDEX'&&!PREF.inv) renderView();}; renderCalInfo(); calLoad();})();
 connect();
 
 })();
