@@ -22,13 +22,18 @@ Crowders Camps' kitchen prep sheet tool and guest-facing menu. Static pages on G
 - When GitHub refuses the relay, the relay's error `detail` carries GitHub's message and rate-limit numbers. The relay's token never expires, which only works while the GitHub enterprise allows tokens with no expiry.
 
 ## Data model (live.json `state`)
-- `catalog` — the index: `{id, cbi, name, spc (servings per case), unit CS|PAN, size, meal, al[egg,dairy,gluten,sesame,soy], veg, vegan, retired}`.
+- `catalog` — the index: `{id, cbi, name, spc (servings per case), unit CS|PAN, size, meal, al[egg,dairy,gluten,sesame,soy], veg, vegan, retired, fl}`. `fl` (optional) = flavors `[{n, p (percent)}]`, set in the Index; every menu line using that item shows them. Each flavor = ROUNDUP(meal campers × p% ÷ spc).
 - `menus` — keyed `"YYYY-MM-DD MEAL"`; lines `{ref (catalog id|null), name, note, gf (allergy prep), ov (prep override, e.g. AS NEEDED)}`.
 - `serve`, `loc`, `mealCount`, `off`, `mt` — per-meal campus, kitchen, camper override, off switch, per-campus `{time, note}`.
 - `counts` — rg/rs (Ridge campers/staff), sg/ss (Springs), mg/ms (South Mountain), gfr/gfs/gfm.
 - `templates` — meal templates `{id, name, meal, lines}`; absent until first edited (page falls back to `STARTER_TEMPLATES`).
 - `inv` — Inventory mode; absent until first edited. `c.RIDGE|SPRINGS|SM = {locs:[{id,name,items:[key]}], stock:{key:number}}`, one independent set per campus. `log:[{at, by, c, n (items counted), of (items listed), ch (counts changed)}]`, capped at 400. An item `key` is the index name without its day prefix, uppercased (`(FRIDAY) BACON` → `BACON`), so duplicate index rows count as one product. Every Push live from inventory mode adds a log entry for the campus shown. Never sent to the guest `/public` feed.
 - Pushing: when a newer live version arrives, the page merges it with unpublished changes if they touch different parts (each top-level field, each campus's inventory; logs are combined). Only overlapping edits show the conflict choice.
+
+## Master Calendar meal counts
+- The page reads `/crowders-calendar/data.js` (public calendar on the same site, refreshed each morning by the CampWise sync in natecrowders/events-db). Read only.
+- Meal campers = that meal's confirmed group count (`g:'meal'`, no `p` flag, event not pending) + the Headcount panel's staff, per campus. Staff are always typed by hand, never from CampWise (Nate, Dec 4 2026).
+- A camper number typed on a meal (`mealCount`) wins. GF stays typed. Per-device switch `PREF.cal`; if the file can't load, typed counts are used.
 
 ## Rules that must not change
 - Prep = ROUNDUP(meal campers ÷ servings per case); To Springs = ROUNDUP(Springs total ÷ servings per case). No servings = AS NEEDED.
