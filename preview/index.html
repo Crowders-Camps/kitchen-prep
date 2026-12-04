@@ -1487,12 +1487,12 @@ function renderInvPanel(){
 }
 
 /* ---------- voice count (prototype, behind a flag) ----------
-   Off unless the link has "voice" in its hash (#inventory.ridge.voice) or localStorage.kpVoice is "1",
-   and the browser has speech recognition. Speech is turned into text by the browser's own speech
+   On for everyone whose browser has speech recognition (Nate, Dec 4 2026). A device can opt out
+   with localStorage.kpVoice = "0". Speech is turned into text by the browser's own speech
    service; this page sends no audio or transcript anywhere. Counts go through the same path as typing
    in the On hand box, and nothing is pushed live by voice. */
 const VOICE={SR:window.SpeechRecognition||window.webkitSpeechRecognition||null, hash:false};
-function voiceOn(){ if(!VOICE.SR) return false; if(VOICE.hash) return true; try{ return localStorage.getItem('kpVoice')==='1'; }catch(e){ return false; } }
+function voiceOn(){ if(!VOICE.SR) return false; if(VOICE.hash) return true; try{ return localStorage.getItem('kpVoice')!=='0'; }catch(e){ return true; } }
 const MIC='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></svg>';
 
 /* --- pure helpers: numbers --- */
