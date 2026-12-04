@@ -206,6 +206,11 @@ tr.fled td{background:var(--soft);border-top:0}
 .fltot.bad{color:var(--flag-fill-fg);background:var(--flag-fill);border-radius:var(--r-sm);padding:2px 8px}
 .flhint{font-size:13px;color:var(--muted)}
 td.item .flbtn{display:inline-flex;margin-top:4px}
+
+.calsrc{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.calsrc .chk{display:flex;gap:8px;align-items:center;font-weight:700}
+.calhint{margin:0;font-size:13px;color:var(--muted)}
+.calhint.bad{color:var(--flag-fill-fg);background:var(--flag-fill);border-radius:var(--r-sm);padding:4px 8px;font-weight:700}
 tr.sub td{background:var(--flag-band);color:var(--flag-ink);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:13px;padding:8px 22px;border-top:0}
 .addrow{display:flex;flex-wrap:wrap;gap:10px;padding:14px 22px 20px;align-items:center;border-top:1px solid var(--line)}
 .addrow input{flex:1 1 220px;max-width:420px;border-radius:999px;padding:8px 18px;min-height:44px}
@@ -623,13 +628,19 @@ body.vopen{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 300px)}
         <div class="tot main"><b id="t_rs">0</b><span>Ridge + Springs</span></div>
         <div class="tot sm"><b id="t_m">0</b><span>South Mtn</span></div>
       </div>
+      <div class="calsrc">
+        <label class="chk"><input type="checkbox" id="calOn"> Use Master Calendar meal counts</label>
+        <p class="calhint">Campers come from each meal's count on the Master Calendar (confirmed groups only). Staff above are added on top. A camper number you type on a meal still wins. Gluten free stays as typed.</p>
+        <p class="calhint" id="calInfo" role="status"></p>
+      </div>
     </div>
     <div class="formula">
       <b>How prep is figured</b><br>
       Prep = <code>ROUNDUP(meal campers ÷ servings per case)</code><br>
       Send to Springs = <code>ROUNDUP(Springs total ÷ servings per case)</code><br>
       South Mountain meals have no Send to Springs column. Allergy prep = that meal's GF count. Items with no servings print as AS NEEDED.<br>
-      Flavors (set per item in the Index): each flavor = <code>ROUNDUP(meal campers × flavor % ÷ servings per case)</code>. The main line keeps its total.
+      Flavors (set per item in the Index): each flavor = <code>ROUNDUP(meal campers × flavor % ÷ servings per case)</code>. The main line keeps its total.<br>
+      With Master Calendar counts on, meal campers = that meal's confirmed group count + staff, per campus.
     </div>
   </aside>
   <aside class="panel invpanel" id="invPanel" aria-label="Inventory summary"></aside>
@@ -735,12 +746,48 @@ function disp(name){return String(name||'').replace(/^\([A-Z]+\)\s*/,'').trim();
 function lineName(l){const it=item(l.ref); return disp(it?it.name:l.name);}
 function C(f){return +S.counts[f]||0;}
 function tot(){const r=C('rg')+C('rs'), s=C('sg')+C('ss'), m=C('mg')+C('ms'); return {r,s,m,rs:r+s};}
+/* ---------- Master Calendar meal counts (preview) ----------
+   Reads the public calendar file (same site, refreshed each morning by the CampWise sync).
+   Meal items: {d:date, g:'meal', n:'Breakfast'|'Lunch'|'Dinner', c:count, p:1 when not confirmed}.
+   Only confirmed meals from confirmed events count. Read only: nothing here is pushed live. */
+const CAL={by:null, built:'', err:'', loading:false};
+const CAL_CAMP={ridge:'RIDGE',springs:'SPRINGS',smcc:'SM'}, STAFF_F={RIDGE:'rs',SPRINGS:'ss',SM:'ms'};
+const CAL_URL='/crowders-calendar/data.js';
+function calParse(txt){
+  const a=txt.indexOf('{'), b=txt.lastIndexOf('}'); if(a<0||b<a) throw new Error('bad file');
+  const d=JSON.parse(txt.slice(a,b+1)), by={};
+  (d.events||[]).forEach(e=>{ const camp=CAL_CAMP[e.camp]; if(!camp||e.status==='P') return;
+    (e.items||[]).forEach(it=>{ if(it.g!=='meal'||it.p||!(+it.c>0)) return; const m=String(it.n||'').toUpperCase(); if(!MEALS.includes(m)) return;
+      const x=((by[it.d]=by[it.d]||{})[m]=by[it.d][m]||{})[camp]=by[it.d][m][camp]||{n:0,g:0}; x.n+=+it.c; x.g+=1; }); });
+  return {by, built:String(d.built||'')};
+}
+async function calLoad(){
+  CAL.loading=true; renderCalInfo();
+  try{ const r=await fetch(CAL_URL,{cache:'no-cache'}); if(!r.ok) throw new Error('HTTP '+r.status);
+    const out=calParse(await r.text()); CAL.by=out.by; CAL.built=out.built; CAL.err=''; }
+  catch(e){ CAL.by=null; CAL.err='Could not load the Master Calendar, so typed counts are used.'; }
+  CAL.loading=false; renderCalInfo(); if(S.tab!=='INDEX'&&!PREF.inv) renderView();
+}
+function calOn(){return PREF.cal!==false&&!!CAL.by;}
+function campsOf(sv){return sv==='RIDGE'?['RIDGE']:sv==='SPRINGS'?['SPRINGS']:sv==='SM'?['SM']:['RIDGE','SPRINGS'];}
+function calCount(ds,m,c){const x=CAL.by&&CAL.by[ds]&&CAL.by[ds][m]&&CAL.by[ds][m][c]; return x?x.n:0;}
+function calGroups(ds,m,c){const x=CAL.by&&CAL.by[ds]&&CAL.by[ds][m]&&CAL.by[ds][m][c]; return x?x.g:0;}
+function calHead(k,camps){const [ds,m]=k.split(' '); return camps.reduce((a,c)=>a+calCount(ds,m,c)+C(STAFF_F[c]),0);}
+function springsHead(k){return calOn()?calHead(k,['SPRINGS']):tot().s;}
+function calNote(k){const [ds,m]=k.split(' '), cs=campsOf(serveOf(k));
+  const g=cs.reduce((a,c)=>a+calCount(ds,m,c),0), st=cs.reduce((a,c)=>a+C(STAFF_F[c]),0), n=cs.reduce((a,c)=>a+calGroups(ds,m,c),0);
+  return n?'from Master Calendar: '+g+' in '+n+' group'+(n===1?'':'s')+' + '+st+' staff':'Master Calendar has no confirmed groups for this meal · '+st+' staff';}
+function renderCalInfo(){
+  const cb=document.getElementById('calOn'), el=document.getElementById('calInfo'); if(!cb||!el) return;
+  cb.checked=PREF.cal!==false; el.classList.toggle('bad',!!CAL.err&&PREF.cal!==false);
+  el.textContent=PREF.cal===false?'Off on this device. Typed counts are used.':CAL.loading?'Loading the Master Calendar…':CAL.err?CAL.err:CAL.by?(CAL.built||'Master Calendar loaded.'):'';
+}
 function locOf(k){ if(S.loc[k]) return S.loc[k]; const [ds,m]=k.split(' '); return RIDGE_MEALS.includes(weekdayOf(ds)+' '+m)?'RIDGE':'SPRINGS'; }
 function serveOf(k){return S.serve[k]||'BOTH';}
 function campusesFor(k){const s=serveOf(k); return s==='BOTH'?['RIDGE','SPRINGS']:[s];}
 function hasSend(k){return serveOf(k)!=='SM';}
 function isOn(k){return !S.off[k];}
-function baseHead(k){const T=tot(), s=serveOf(k); return s==='RIDGE'?T.r:s==='SPRINGS'?T.s:s==='SM'?T.m:T.rs;}
+function baseHead(k){const T=tot(), s=serveOf(k); if(calOn()) return calHead(k,campsOf(s)); return s==='RIDGE'?T.r:s==='SPRINGS'?T.s:s==='SM'?T.m:T.rs;}
 function mealGF(k){const s=serveOf(k); return s==='RIDGE'?C('gfr'):s==='SPRINGS'?C('gfs'):s==='SM'?C('gfm'):C('gfr')+C('gfs');}
 function hasOverride(k){const v=S.mealCount[k]; return !(v===undefined||v===null||v==='');}
 function mealHead(k){return hasOverride(k)?+S.mealCount[k]:baseHead(k);}
@@ -749,11 +796,11 @@ function cases(n,spc){return Math.ceil(n/spc - 1e-9);}
 function calc(line,k){
   const it=item(line.ref), T=tot(), sv=serveOf(k);
   if(line.ov){ const an=/AS NEEDED/i.test(line.ov);
-    return {prep:line.ov, send:sv==='RIDGE'?'—':an?'AS NEEDED':sv==='SPRINGS'?line.ov:(it&&it.spc?cases(T.s,it.spc)+' '+it.unit:'—'), kind:an?'asneeded':'manual'}; }
+    return {prep:line.ov, send:sv==='RIDGE'?'—':an?'AS NEEDED':sv==='SPRINGS'?line.ov:(it&&it.spc?cases(springsHead(k),it.spc)+' '+it.unit:'—'), kind:an?'asneeded':'manual'}; }
   if(line.gf){ const gs=C('gfs'); return {prep:servings(mealGF(k)), send:sv==='RIDGE'?'—':gs?servings(gs):'—', kind:'calc'}; }
   if(!it||!it.spc) return {prep:'AS NEEDED', send:sv==='RIDGE'?'—':'AS NEEDED', kind:'asneeded'};
   const prep=cases(mealHead(k),it.spc)+' '+it.unit;
-  return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(T.s,it.spc)+' '+it.unit, kind:'calc'};
+  return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(springsHead(k),it.spc)+' '+it.unit, kind:'calc'};
 }
 /* ---------- flavor split (preview) ----------
    Flavors are set on the index item: catalog item fl:[{n:name, p:percent}]. Every menu line
@@ -768,7 +815,7 @@ function calcFl(line,k,f){
   const it=item(line.ref), T=tot(), sv=serveOf(k), p=flPct(f)/100;
   if(line.ov||line.gf||!it||!it.spc){ const t=flPct(f)+'%'; return {prep:t, send:sv==='RIDGE'?'—':t, kind:'asneeded'}; }
   const prep=cases(mealHead(k)*p,it.spc)+' '+it.unit;
-  return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(T.s*p,it.spc)+' '+it.unit, kind:'calc'};
+  return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(springsHead(k)*p,it.spc)+' '+it.unit, kind:'calc'};
 }
 let flOpen=null;
 function flTidy(it){const f=flRaw(it).filter(x=>x&&(String(x.n||'').trim()||(x.p!==''&&x.p!=null))).map(x=>({n:String(x.n||'').trim().toUpperCase(),p:x.p})); if(f.length) it.fl=f; else delete it.fl;}
@@ -890,7 +937,7 @@ function ticket(d,m){
    +(copyK===k?copyPanel(k):'')
    +'<div class="tbar"><span class="meta">Campus</span>'+seg
    +'<span class="meta"><label for="hc_'+kid+'">Campers</label><input type="number" min="0" id="hc_'+kid+'" data-hc value="'+mealHead(k)+'" class="'+(overridden?'is-ovr':'')+'">'
-   +(overridden?'<span class="ovr">override (calc '+baseHead(k)+')</span><button class="btn small quiet" type="button" data-hcreset>Reset</button>':'<span class="hint">from '+(sv==='BOTH'?'Ridge + Springs':CAMP_NAME[sv])+' total</span>')+'</span>'
+   +(overridden?'<span class="ovr">override (calc '+baseHead(k)+')</span><button class="btn small quiet" type="button" data-hcreset>Reset</button>':'<span class="hint">'+(calOn()?esc(calNote(k)):'from '+(sv==='BOTH'?'Ridge + Springs':CAMP_NAME[sv])+' total')+'</span>')+'</span>'
    +'<span class="meta">GF '+mealGF(k)+'</span></div>'
    +'<div class="tplbar"><label class="tplpick"><span class="lbl">Menu template</span><select data-tpl id="tpl_'+kid+'">'+tplOptions(m)+'</select></label>'
    +'<span class="hint">Swaps in the template’s items. Campus, campers and times stay as they are.</span>'
@@ -2046,6 +2093,7 @@ async function connect(){
 
 if(readHash()) savePref(); else { S.week=mondayOf(todayISO()); if(S.tab!=='INDEX') S.tab=weekdayOf(todayISO()); }
 initPanel(); buildCatalog(); applyPrefsUI(); renderTabs(); renderView(); setHash(); renderSync();
+(()=>{const cb=document.getElementById('calOn'); if(cb) cb.onchange=()=>{PREF.cal=cb.checked; savePref(); renderCalInfo(); if(S.tab!=='INDEX'&&!PREF.inv) renderView();}; renderCalInfo(); calLoad();})();
 connect();
 
 })();
