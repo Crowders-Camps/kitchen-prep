@@ -629,7 +629,7 @@ body.vopen{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 300px)}
       Prep = <code>ROUNDUP(meal campers ÷ servings per case)</code><br>
       Send to Springs = <code>ROUNDUP(Springs total ÷ servings per case)</code><br>
       South Mountain meals have no Send to Springs column. Allergy prep = that meal's GF count. Items with no servings print as AS NEEDED.<br>
-      Split by flavor: each flavor = <code>ROUNDUP(meal campers × flavor % ÷ servings per case)</code>. The main line keeps its total.
+      Flavors (set per item in the Index): each flavor = <code>ROUNDUP(meal campers × flavor % ÷ servings per case)</code>. The main line keeps its total.
     </div>
   </aside>
   <aside class="panel invpanel" id="invPanel" aria-label="Inventory summary"></aside>
@@ -756,11 +756,13 @@ function calc(line,k){
   return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(T.s,it.spc)+' '+it.unit, kind:'calc'};
 }
 /* ---------- flavor split (preview) ----------
-   A line can carry fl:[{n:name, p:percent}]. Each flavor gets
+   Flavors are set on the index item: catalog item fl:[{n:name, p:percent}]. Every menu line
+   using that item shows them. Each flavor gets
    ROUNDUP(meal campers x percent / servings per case), same rule as the main line.
    With an override, allergy prep or no servings, flavors show their percent only. */
-function flList(line){return Array.isArray(line.fl)?line.fl.filter(f=>f&&(String(f.n||'').trim()||(f.p!==''&&f.p!=null))):[];}
-function flSum(line){return flList(line).reduce((a,f)=>a+(+f.p||0),0);}
+function flRaw(it){return it&&Array.isArray(it.fl)?it.fl:[];}
+function flList(line){const it=item(line.ref); return flRaw(it).filter(f=>f&&(String(f.n||'').trim()||(f.p!==''&&f.p!=null)));}
+function flSumIt(it){return flRaw(it).reduce((a,f)=>a+(+f.p||0),0);}
 function flPct(f){const v=+f.p; return isFinite(v)&&v>0?Math.round(v*10)/10:0;}
 function calcFl(line,k,f){
   const it=item(line.ref), T=tot(), sv=serveOf(k), p=flPct(f)/100;
@@ -768,9 +770,8 @@ function calcFl(line,k,f){
   const prep=cases(mealHead(k)*p,it.spc)+' '+it.unit;
   return {prep, send:sv==='RIDGE'?'—':sv==='SPRINGS'?prep:cases(T.s*p,it.spc)+' '+it.unit, kind:'calc'};
 }
-function flCopy(l){const f=flList(l); return f.length?{fl:f.map(x=>({n:String(x.n||'').toUpperCase(),p:x.p}))}:{};}
 let flOpen=null;
-function flTidy(l){const f=flList(l).map(x=>({n:String(x.n||'').toUpperCase(),p:x.p})); if(f.length) l.fl=f; else delete l.fl;}
+function flTidy(it){const f=flRaw(it).filter(x=>x&&(String(x.n||'').trim()||(x.p!==''&&x.p!=null))).map(x=>({n:String(x.n||'').trim().toUpperCase(),p:x.p})); if(f.length) it.fl=f; else delete it.fl;}
 
 /* ---------- meal times + notes per campus ---------- */
 function mtGet(k,c){const m=k.split(' ')[1]; const v=(S.mt[k]||{})[c]; return {time:v&&v.time!=null?v.time:DEF_TIME[m], note:v&&v.note||''};}
@@ -834,14 +835,13 @@ const GRIP='<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><
 function rowHtml(line,k,i){
   const it=item(line.ref), c=calc(line,k), nm=lineName(line);
   const sub=it&&it.spc?it.spc+' per '+it.unit.toLowerCase():(it?'no servings in index':'not in index');
-  return '<tr data-k="'+k+'" data-i="'+i+'"><td class="gripc"><button class="grip" type="button" data-grip title="Drag to reorder. Arrow keys also move it." aria-label="Move '+esc(nm)+'">'+GRIP+'</button></td><td class="item">'+esc(nm)+'<small>'+esc(sub)+'</small>'
-   +'<button class="btn small quiet flbtn" type="button" data-fl="'+i+'" aria-expanded="'+(flOpen===k+'|'+i)+'">'+(flList(line).length?'Flavors ('+flList(line).length+')':'Split by flavor')+'</button></td>'
+  return '<tr data-k="'+k+'" data-i="'+i+'"><td class="gripc"><button class="grip" type="button" data-grip title="Drag to reorder. Arrow keys also move it." aria-label="Move '+esc(nm)+'">'+GRIP+'</button></td><td class="item">'+esc(nm)+'<small>'+esc(sub)+(flList(line).length?' · '+flList(line).length+' flavors (set in Index)':'')+'</small></td>'
    +'<td class="prep"><span class="calc '+c.kind+'">'+esc(c.prep)+'</span><input type="text" data-ov="'+i+'" value="'+esc(line.ov||'')+'" placeholder="override" aria-label="Override prep for '+esc(nm)+'"></td>'
    +'<td>'+esc(it&&it.size||'')+'</td>'
    +'<td class="note"><input type="text" data-note="'+i+'" value="'+esc(line.note||'')+'" aria-label="Notes for '+esc(nm)+'"></td>'
    +(hasSend(k)?'<td class="send">'+esc(c.send)+'</td>':'')+alCells(it)
    +'<td><button class="x" type="button" data-del="'+i+'" aria-label="Remove '+esc(nm)+'">×</button></td></tr>'
-   +flRows(line,k,false)+(flOpen===k+'|'+i?flEditor(line,k,i):'');
+   +flRows(line,k,false);
 }
 function flRows(line,k,ro){
   const send=hasSend(k);
@@ -849,20 +849,22 @@ function flRows(line,k,ro){
     return '<tr class="flr">'+(ro?'<td class="rock"></td>':'<td></td>')+'<td class="item">↳ '+esc(String(f.n||'').toUpperCase()||'(no name)')+'<span class="pct">'+flPct(f)+'%</span></td>'
       +'<td class="prep"><span class="calc '+c.kind+'">'+esc(c.prep)+'</span></td><td></td><td></td>'+(send?'<td class="send">'+esc(c.send)+'</td>':'')+'<td></td><td></td>'+(ro?'':'<td></td>')+'</tr>';}).join('');
 }
-function flEditor(line,k,i){
-  const cols=hasSend(k)?9:8, fl=Array.isArray(line.fl)?line.fl:[], sum=Math.round(flSum(line)*10)/10, kid=k.replace(' ','_');
-  return '<tr class="fled"><td></td><td colspan="'+(cols-1)+'"><div class="flgrid" data-fled="'+i+'">'
-    +'<b>Flavors for '+esc(lineName(line))+'</b>'
-    +fl.map((f,j)=>'<div class="flr2"><input type="text" id="fln_'+kid+'_'+j+'" data-fln="'+j+'" value="'+esc(f.n||'')+'" placeholder="Flavor, like CHERRY" aria-label="Flavor '+(j+1)+' name">'
+function flEditor(it){
+  const fl=flRaw(it), sum=Math.round(flSumIt(it)*10)/10, bad=fl.length&&Math.abs(sum-100)>0.05;
+  return '<tr class="fled" data-flid="'+it.id+'"><td colspan="12"><div class="flgrid">'
+    +'<b>Flavors for '+esc(disp(it.name))+'</b>'
+    +'<span class="flhint">Every menu with this item shows these flavors. Each flavor = ROUNDUP(meal campers × % ÷ servings per case).</span>'
+    +fl.map((f,j)=>'<div class="flr2"><input type="text" id="fln_'+it.id+'_'+j+'" data-fln="'+j+'" value="'+esc(f.n||'')+'" placeholder="Flavor, like CHERRY" aria-label="Flavor '+(j+1)+' name">'
       +'<input type="number" min="0" max="100" step="any" data-flp="'+j+'" value="'+esc(f.p??'')+'" aria-label="Flavor '+(j+1)+' percent"><span aria-hidden="true">%</span>'
       +'<button class="x" type="button" data-flx="'+j+'" aria-label="Remove flavor '+(j+1)+'">×</button></div>').join('')
     +'<div class="flfoot"><button class="btn small" type="button" data-fladd>Add flavor</button>'
     +'<button class="btn small quiet" type="button" data-fleven'+(fl.length>1?'':' disabled')+'>Split evenly</button>'
-    +'<span class="fltot'+(fl.length&&Math.abs(sum-100)>0.05?' bad':'')+'" role="status">Total '+sum+'%'+(fl.length&&Math.abs(sum-100)>0.05?' (should be 100%)':'')+'</span>'
+    +'<span class="fltot'+(bad?' bad':'')+'" role="status">Total '+sum+'%'+(bad?' (should be 100%)':'')+'</span>'
     +'<button class="btn small primary" type="button" data-fldone>Done</button></div>'
-    +'<span class="flhint">Press Done to update the prep. Each flavor rounds up to whole cases, so flavors can add up to more than the main line.</span>'
+    +'<span class="flhint">Flavors round up to whole cases each, so they can add up to more than the main line.</span>'
     +'</div></td></tr>';
 }
+
 function ticket(d,m){
   const k=K(d,m), lines=S.menus[k]||[], loc=locOf(k), sv=serveOf(k), on=isOn(k), kid=k.replace(' ','_');
   const overridden=hasOverride(k), send=hasSend(k), cols=send?9:8;
@@ -975,23 +977,7 @@ function renderDay(d){
       DAYS.forEach(dd=>mtSet(K(dd,m),c,'time',tm)); save(); status(CAMP_NAME[c]+' '+m.toLowerCase()+' set to '+fmt12(tm)+' every day this week.');});
     t.querySelectorAll('[data-ov]').forEach(el=>el.onchange=()=>{lines[+el.dataset.ov].ov=el.value.trim().toUpperCase(); save(); renderView();});
     t.querySelectorAll('[data-note]').forEach(el=>el.onchange=()=>{lines[+el.dataset.note].note=el.value; save();});
-    t.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{lines.splice(+el.dataset.del,1); flOpen=null; save(); renderView();});
-    const kid2=k.replace(' ','_');
-    t.querySelectorAll('[data-fl]').forEach(b=>b.onclick=()=>{const i=+b.dataset.fl, id=k+'|'+i, l=lines[i];
-      if(flOpen===id){ flTidy(l); flOpen=null; save(); renderView(); return; }
-      flOpen=id; if(!Array.isArray(l.fl)||!l.fl.length) l.fl=[{n:'',p:''},{n:'',p:''}]; renderView(); refocus('#fln_'+kid2+'_0');});
-    const fe=t.querySelector('[data-fled]');
-    if(fe){ const l=lines[+fe.dataset.fled];
-      const flTot=()=>{const sum=Math.round(flSum(l)*10)/10, bad=l.fl.length&&Math.abs(sum-100)>0.05, el=fe.querySelector('.fltot');
-        el.textContent='Total '+sum+'%'+(bad?' (should be 100%)':''); el.classList.toggle('bad',!!bad);};
-      fe.querySelectorAll('[data-fln]').forEach(el=>el.oninput=()=>{l.fl[+el.dataset.fln].n=el.value.toUpperCase(); save();});
-      fe.querySelectorAll('[data-flp]').forEach(el=>el.oninput=()=>{const v=el.value; l.fl[+el.dataset.flp].p=v===''||!isFinite(+v)?'':Math.max(0,Math.min(100,+v)); save(); flTot();});
-      fe.querySelectorAll('[data-flx]').forEach(el=>el.onclick=()=>{l.fl.splice(+el.dataset.flx,1); save(); renderView(); refocus('.ticket[data-k="'+k+'"] [data-fladd]');});
-      fe.querySelector('[data-fladd]').onclick=()=>{l.fl.push({n:'',p:''}); renderView(); refocus('#fln_'+kid2+'_'+(l.fl.length-1));};
-      fe.querySelector('[data-fleven]').onclick=()=>{const n=l.fl.length; if(n<2) return; const b=Math.floor(1000/n)/10;
-        l.fl.forEach((f,j)=>f.p=j===0?Math.round((100-b*(n-1))*10)/10:b); save(); renderView();};
-      fe.querySelector('[data-fldone]').onclick=()=>{const i=+fe.dataset.fled; flTidy(l); flOpen=null; save(); renderView(); refocus('.ticket[data-k="'+k+'"] [data-fl="'+i+'"]');};
-    }
+    t.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{lines.splice(+el.dataset.del,1); save(); renderView();});
     const inp=t.querySelector('[data-add]');
     const add=(gf)=>{const v=inp.value.trim(); if(!v) return; const ref=labelToRef[v.toUpperCase()]??labelToRef[v];
       const name=ref!=null?item(ref).name:v.toUpperCase(); lines.push({ref:ref??null,name,note:'',gf:!!gf,ov:''}); save(); renderView();};
@@ -1073,7 +1059,7 @@ function findByName(name){
 function resolveLine(l){
   let ref=l.ref!=null&&CAT.has(l.ref)?l.ref:null;
   if(ref==null){ const it=findByName(l.name); if(it) ref=it.id; }
-  return Object.assign({ref, name:ref!=null?item(ref).name:l.name, note:l.note||'', gf:!!l.gf, ov:l.ov||''},flCopy(l));
+  return {ref, name:ref!=null?item(ref).name:l.name, note:l.note||'', gf:!!l.gf, ov:l.ov||''};
 }
 function tplOptions(m){
   const list=tpls(), same=list.filter(t=>t.meal===m), other=list.filter(t=>t.meal!==m);
@@ -1103,7 +1089,7 @@ function saveMealAsTemplate(k){
   if(!lines.length){ status('This meal has no items to save.',true); return; }
   const list=ensureTpls();
   const name=weekdayOf(ds).charAt(0)+weekdayOf(ds).slice(1).toLowerCase()+' '+mealWord(m)+' ('+pd(ds).toLocaleDateString(undefined,{month:'short',day:'numeric'})+')';
-  const t={id:newTplId(), name, meal:m, lines:lines.map(l=>Object.assign({ref:l.ref??null,name:l.ref!=null&&item(l.ref)?item(l.ref).name:l.name,note:l.note||'',gf:!!l.gf,ov:l.ov||''},flCopy(l)))};
+  const t={id:newTplId(), name, meal:m, lines:lines.map(l=>({ref:l.ref??null,name:l.ref!=null&&item(l.ref)?item(l.ref).name:l.name,note:l.note||'',gf:!!l.gf,ov:l.ov||''}))};
   list.push(t); save(); renderView();
   status('Saved as template “'+name+'”. Rename it or change its items under Index → Meal templates.');
 }
@@ -1180,13 +1166,15 @@ function idxRow(it){
    +'<td><input type="text" class="w-meal" data-f="meal" value="'+esc(it.meal)+'" aria-label="Usual meal for '+n+'"></td>'
    +'<td><div class="cks">'+AL.map((a,i)=>'<label class="ck" title="'+a+'"><input type="checkbox" data-f="al'+i+'"'+(it.al[i]?' checked':'')+' aria-label="'+a+' in '+n+'"><span>'+AL_SHORT[i]+'</span></label>').join('')+'</div></td>'
    +'<td><div class="cks diet"><label class="ck" title="Vegetarian"><input type="checkbox" data-f="veg"'+(it.veg?' checked':'')+' aria-label="Vegetarian: '+n+'"><span>V</span></label><label class="ck" title="Vegan"><input type="checkbox" data-f="vegan"'+(it.vegan?' checked':'')+' aria-label="Vegan: '+n+'"><span>VG</span></label></div></td>'
+   +'<td><button class="btn small quiet flbtn" type="button" data-flit="'+id+'" aria-expanded="'+(flOpen===id)+'">'+(flRaw(it).length?'Flavors ('+flRaw(it).length+')':'Add flavors')+'</button></td>'
    +'<td><label class="ck ret" title="Retired items stay in the index but don’t show up when adding to a menu"><input type="checkbox" data-f="retired"'+(isRetired(it)?' checked':'')+' aria-label="Retired: '+n+'"><span>Retired</span></label></td>'
-   +'<td><button class="x" type="button" data-delitem="'+id+'" aria-label="Delete '+n+'">×</button></td></tr>';
+   +'<td><button class="x" type="button" data-delitem="'+id+'" aria-label="Delete '+n+'">×</button></td></tr>'
+   +(flOpen===id?flEditor(it):'');
 }
 function idxRowsHtml(){
   const q=idxQ;
   const list=S.catalog.filter(it=>!q||(it.name+' '+it.cbi).toUpperCase().includes(q)).slice().sort((a,b)=>disp(a.name).localeCompare(disp(b.name))||a.name.localeCompare(b.name));
-  return list.length?list.map(idxRow).join(''):'<tr><td colspan="11" class="empty">No items match “'+esc(q)+'”.</td></tr>';
+  return list.length?list.map(idxRow).join(''):'<tr><td colspan="12" class="empty">No items match “'+esc(q)+'”.</td></tr>';
 }
 function idxTabsHtml(){ const cur=PREF.idxTab==='templates'?'templates':'items';
   return '<div class="seg idxseg" role="tablist" aria-label="Index sections">'
@@ -1214,7 +1202,7 @@ function renderIndex(){
    +'<fieldset class="flags"><legend class="lbl">Dietary</legend><label class="chk"><input type="checkbox" id="ni_veg"> Vegetarian</label><label class="chk"><input type="checkbox" id="ni_vegan"> Vegan</label></fieldset>'
    +'<div class="nfoot"><button class="btn primary" type="submit">Add to index</button><span class="nmsg" id="ni_msg" role="status"></span></div></form>'
    +'<div class="addrow idxbar"><input type="text" id="idxq" placeholder="Search name or CBI #" value="'+esc(idxQ)+'" aria-label="Search index"><span class="hint">Allergens: E egg · D dairy · G gluten · SE sesame · SO soy</span></div>'
-   +'<div class="tscroll"><table class="idxtable"><thead><tr><th>Item</th><th>CBI #</th><th>Servings / case</th><th>Unit</th><th id="atHead">At '+tot().rs+'</th><th>Serving size</th><th>Usual meal</th><th>Allergens</th><th>Diet</th><th>Status</th><th></th></tr></thead><tbody id="idxBody">'+idxRowsHtml()+'</tbody></table></div></div>';
+   +'<div class="tscroll"><table class="idxtable"><thead><tr><th>Item</th><th>CBI #</th><th>Servings / case</th><th>Unit</th><th id="atHead">At '+tot().rs+'</th><th>Serving size</th><th>Usual meal</th><th>Allergens</th><th>Diet</th><th>Flavors</th><th>Status</th><th></th></tr></thead><tbody id="idxBody">'+idxRowsHtml()+'</tbody></table></div></div>';
 
   bindIdxTabs();
   document.getElementById('idxq').oninput=(e)=>{idxQ=e.target.value.trim().toUpperCase(); document.getElementById('idxBody').innerHTML=idxRowsHtml();};
@@ -1234,7 +1222,25 @@ function renderIndex(){
     if(f==='name'||f==='spc'||f==='unit'||f==='meal'||f==='retired') buildCatalog();
     tr.classList.add('saved'); setTimeout(()=>tr.classList.remove('saved'),700);
   });
+  const flRe=(id,focus)=>{ tb.innerHTML=idxRowsHtml(); if(focus) refocus(focus); };
+  tb.addEventListener('input',e=>{ const el=e.target, ed=el.closest('tr.fled'); if(!ed) return; const it=item(+ed.dataset.flid); if(!it) return;
+    if(el.dataset.fln!=null){ it.fl[+el.dataset.fln].n=el.value.toUpperCase(); save(); }
+    else if(el.dataset.flp!=null){ const v=el.value; it.fl[+el.dataset.flp].p=v===''||!isFinite(+v)?'':Math.max(0,Math.min(100,+v)); save();
+      const sum=Math.round(flSumIt(it)*10)/10, bad=Math.abs(sum-100)>0.05, t=ed.querySelector('.fltot'); t.textContent='Total '+sum+'%'+(bad?' (should be 100%)':''); t.classList.toggle('bad',bad); } });
   tb.addEventListener('click',e=>{
+    const fb=e.target.closest('[data-flit]');
+    if(fb){ const id=+fb.dataset.flit, it=item(id);
+      if(flOpen===id){ flTidy(it); flOpen=null; save(); flRe(id,'[data-flit="'+id+'"]'); return; }
+      if(flOpen!=null&&item(flOpen)) flTidy(item(flOpen));
+      flOpen=id; if(!flRaw(it).length) it.fl=[{n:'',p:''},{n:'',p:''}]; flRe(id,'#fln_'+id+'_0'); return; }
+    const ed=e.target.closest('tr.fled');
+    if(ed){ const id=+ed.dataset.flid, it=item(id); if(!it) return;
+      const x=e.target.closest('[data-flx]'); if(x){ it.fl.splice(+x.dataset.flx,1); save(); flRe(id,'[data-flid="'+id+'"] [data-fladd]'); return; }
+      if(e.target.closest('[data-fladd]')){ it.fl.push({n:'',p:''}); flRe(id,'#fln_'+id+'_'+(it.fl.length-1)); return; }
+      if(e.target.closest('[data-fleven]')){ const n=it.fl.length; if(n<2) return; const b=Math.floor(1000/n)/10;
+        it.fl.forEach((f,j)=>f.p=j===0?Math.round((100-b*(n-1))*10)/10:b); save(); flRe(id); return; }
+      if(e.target.closest('[data-fldone]')){ flTidy(it); flOpen=null; save(); flRe(id,'[data-flit="'+id+'"]'); return; }
+      return; }
     const b=e.target.closest('[data-delitem]'); if(!b) return; const id=+b.dataset.delitem, it=item(id);
     if(idxDelArm!==id){ document.querySelectorAll('[data-delitem].armed').forEach(x=>{x.classList.remove('armed'); x.textContent='×';});
       idxDelArm=id; b.classList.add('armed'); b.textContent='Delete?'; return; }
