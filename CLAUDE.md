@@ -18,7 +18,7 @@ Crowders Camps' kitchen prep sheet tool and guest-facing menu. Static pages on G
 
 ## Working on it
 - Make changes on a branch and open a pull request; the owner merges. The Cloudflare "Workers Builds" check fails instantly on every branch except `main` (branch builds are off). It runs for real after the merge.
-- Voice count for inventory lives in `preview/index.html` only and is off unless the link hash contains `voice` (e.g. `#inventory.ridge.voice`) or `localStorage.kpVoice === '1'`. It is a prototype awaiting real-phone testing; do not copy it to `index.html` until the owner says so.
+- Voice count for inventory is live for everyone (Nate, Dec 4 2026) on browsers with speech recognition. A device can turn it off with `localStorage.kpVoice = '0'`. The `voice` link hash still works. Speech becomes text in the browser; nothing is pushed live by voice.
 - When GitHub refuses the relay, the relay's error `detail` carries GitHub's message and rate-limit numbers. The relay's token never expires, which only works while the GitHub enterprise allows tokens with no expiry.
 
 ## Data model (live.json `state`)
