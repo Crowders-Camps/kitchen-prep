@@ -774,9 +774,9 @@ function calCount(ds,m,c){const x=CAL.by&&CAL.by[ds]&&CAL.by[ds][m]&&CAL.by[ds][
 function calGroups(ds,m,c){const x=CAL.by&&CAL.by[ds]&&CAL.by[ds][m]&&CAL.by[ds][m][c]; return x?x.g:0;}
 function calHead(k,camps){const [ds,m]=k.split(' '); return camps.reduce((a,c)=>a+calCount(ds,m,c)+C(STAFF_F[c]),0);}
 function springsHead(k){return calOn()?calHead(k,['SPRINGS']):tot().s;}
-function calNote(k){const [ds,m]=k.split(' '), cs=campsOf(serveOf(k));
-  const g=cs.reduce((a,c)=>a+calCount(ds,m,c),0), st=cs.reduce((a,c)=>a+C(STAFF_F[c]),0), n=cs.reduce((a,c)=>a+calGroups(ds,m,c),0);
-  return n?'from Master Calendar: '+g+' in '+n+' group'+(n===1?'':'s')+' + '+st+' staff':'Master Calendar has no confirmed groups for this meal · '+st+' staff';}
+function calSplit(k){const [ds,m]=k.split(' '); return campsOf(serveOf(k)).map(c=>{const st=C(STAFF_F[c]); return CAMP_NAME[c]+' '+calCount(ds,m,c)+(st?' + '+st+' staff':'');}).join(' · ');}
+function calNote(k){const [ds,m]=k.split(' '), cs=campsOf(serveOf(k)), n=cs.reduce((a,c)=>a+calGroups(ds,m,c),0), st=cs.reduce((a,c)=>a+C(STAFF_F[c]),0);
+  return n?'from Master Calendar: '+calSplit(k)+' ('+n+' group'+(n===1?'':'s')+')':'Master Calendar has no confirmed groups for this meal · '+st+' staff';}
 function renderCalInfo(){
   const cb=document.getElementById('calOn'), el=document.getElementById('calInfo'); if(!cb||!el) return;
   cb.checked=PREF.cal!==false; el.classList.toggle('bad',!!CAL.err&&PREF.cal!==false);
@@ -984,7 +984,7 @@ function ticketRO(d,m){
   const main=lines.filter(l=>!l.gf), gf=lines.filter(l=>l.gf), cols=send?8:7;
   const body=lines.length?'<div class="tscroll"><table class="rotable"><thead><tr><th></th><th>Item</th><th>Prep</th><th>Serving</th><th>Notes</th>'+(send?'<th>To Springs</th>':'')+'<th>Allergens</th><th>Diet</th></tr></thead><tbody>'
     +main.map(row).join('')+(gf.length?'<tr class="sub"><td colspan="'+cols+'">Allergy prep · '+mealGF(k)+' GF</td></tr>'+gf.map(row).join(''):'')+'</tbody></table></div>':'<div class="empty">No items.</div>';
-  return '<section class="ticket ro'+(sv==='SM'?' smt':'')+'"><div class="thead"><h3>'+m+'</h3><span class="meta"><b>'+(sv==='BOTH'?'Ridge + Springs':CAMP_NAME[sv])+'</b></span><span class="meta">'+mealHead(k)+' campers'+(hasOverride(k)?' (override)':'')+' · GF '+mealGF(k)+'</span><span class="meta">Kitchen: '+(sv==='SM'?'South Mountain':CAMP_NAME[locOf(k)])+'</span></div>'+tl+body+'</section>';
+  return '<section class="ticket ro'+(sv==='SM'?' smt':'')+'"><div class="thead"><h3>'+m+'</h3><span class="meta"><b>'+(sv==='BOTH'?'Ridge + Springs':CAMP_NAME[sv])+'</b></span><span class="meta">'+mealHead(k)+' campers'+(hasOverride(k)?' (override)':calOn()?' ('+esc(calSplit(k))+')':'')+' · GF '+mealGF(k)+'</span><span class="meta">Kitchen: '+(sv==='SM'?'South Mountain':CAMP_NAME[locOf(k)])+'</span></div>'+tl+body+'</section>';
 }
 function renderDay(d){
   const v=document.getElementById('view'); const ms=MEALS.filter(m=>shown(K(d,m)));
