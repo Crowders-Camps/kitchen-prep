@@ -1691,14 +1691,25 @@ const V_ERR={'not-allowed':'The microphone is blocked. Allow the mic for this si
   'service-not-allowed':'Speech recognition isn’t allowed in this browser. Try opening the tool in Safari or Chrome.',
   'audio-capture':'No microphone was found on this device.',
   'language-not-supported':'This browser’s speech service doesn’t support English (US).'};
+const V_ANDROID=/Android/i.test(navigator.userAgent), V_QUIET_MS=12000;
+const V_QUIET='Nothing heard yet. Talk closer to the phone. Still nothing? Close the app all the way and open it again, or type the counts.';
+/* words that were held back but never confirmed before listening ended still count */
+function voiceFlush(){ const t=VC.held; VC.held=''; if(t) voiceHeard(t); }
 function voiceStart(sec){
   VC.sec=sec; VC.err=''; VC.note=''; VC.open=true;
   if(VC.listening){ voiceSync(); return; }
   if(navigator.onLine===false){ VC.err='You’re offline. Voice count needs a connection for the speech service.'; voiceSync(); return; }
   let rec; try{ rec=new VOICE.SR(); }catch(e){ VC.err='Speech recognition isn’t available in this browser.'; voiceSync(); return; }
   rec.lang='en-US'; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=1;
-  rec.onresult=e=>{ if(VC.rec!==rec) return; let interim='';
-    for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) voiceHeard(r[0].transcript); else interim+=r[0].transcript; }
+  rec.onresult=e=>{ if(VC.rec!==rec) return; let interim=''; clearTimeout(VC.quiet); if(VC.note===V_QUIET) VC.note='';
+    for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i], t=r[0].transcript.trim();
+      if(!r.isFinal){ interim+=r[0].transcript; continue; }
+      /* Chrome on Android marks half-heard words as final with a confidence of 0, then sends the real
+         phrase, sometimes twice. Hold the half-heard ones, and take each real phrase once. */
+      if(V_ANDROID&&r[0].confidence===0){ VC.held=t; interim=t; continue; }
+      VC.held=''; interim='';
+      if(V_ANDROID&&t===VC.done&&Date.now()-VC.doneAt<1500) continue;
+      VC.done=t; VC.doneAt=Date.now(); voiceHeard(t); }
     VC.interim=interim.trim(); VC.restarts=[]; renderVoice(); };
   rec.onerror=e=>{ if(VC.rec!==rec) return; const code=e&&e.error;
     if(code==='no-speech'||code==='aborted') return;
@@ -1706,15 +1717,18 @@ function voiceStart(sec){
     VC.listening=false; voiceSync(); };
   rec.onend=()=>{ if(VC.rec!==rec) return;
     if(!VC.listening){ VC.rec=null; return; }
+    voiceFlush();
     /* the engine stops by itself after a pause; keep going while we are still in listening mode */
     const now=Date.now(); VC.restarts=VC.restarts.filter(t=>now-t<10000); VC.restarts.push(now);
     if(VC.restarts.length>6){ VC.listening=false; VC.rec=null; VC.err='Voice count keeps stopping. Tap Voice count to try again.'; voiceSync(); return; }
     setTimeout(()=>{ if(VC.rec!==rec||!VC.listening) return; try{ rec.start(); }catch(err){ VC.listening=false; VC.rec=null; VC.err='Voice count stopped. Tap Voice count to start again.'; voiceSync(); } },250); };
-  VC.rec=rec; VC.listening=true; VC.restarts=[];
+  VC.rec=rec; VC.listening=true; VC.restarts=[]; VC.held=''; VC.done='';
+  /* some iPhones turn the mic on but never send any words or an error, so say so */
+  clearTimeout(VC.quiet); VC.quiet=setTimeout(()=>{ if(VC.rec===rec&&VC.listening){ VC.note=V_QUIET; renderVoice(); } },V_QUIET_MS);
   try{ rec.start(); }catch(e){ VC.listening=false; VC.rec=null; VC.err='Voice count couldn’t start. Tap Voice count to try again.'; }
   voiceSync();
 }
-function voiceStop(){ const rec=VC.rec; VC.listening=false; VC.interim=''; VC.carry=''; if(rec){ try{ rec.stop(); }catch(e){} } voiceSync(); }
+function voiceStop(){ const rec=VC.rec; clearTimeout(VC.quiet); voiceFlush(); VC.listening=false; VC.interim=''; VC.carry=''; if(rec){ try{ rec.stop(); }catch(e){} } voiceSync(); }
 function voiceToggle(sec){ if(VC.listening&&VC.sec===sec) voiceStop(); else voiceStart(sec); }
 /* keep the buttons, the section highlight and the strip in step with the listening state */
 function voiceSync(){
