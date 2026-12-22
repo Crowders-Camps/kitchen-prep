@@ -443,6 +443,9 @@ body.invmode #panel,body.invmode #prepMain,body.invmode .viewbar,body.invmode .k
 .lerow .n{font-size:13px;color:var(--muted);min-width:64px}
 .leadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px}
 .leadd input{max-width:300px}
+.invstart{padding:20px 22px;margin-bottom:16px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.invstart h3{margin:0;font-size:22px}
+.invstart p{margin:0;max-width:62ch}
 .invsecs{display:flex;flex-direction:column;gap:16px}
 .invloc .thead{align-items:baseline;border-image:var(--grad-ridge) 1}
 #invMain:has([data-ic=SPRINGS][aria-checked=true]) .invloc .thead{border-image:var(--grad-springs) 1}
@@ -518,7 +521,7 @@ body.invmode #panel,body.invmode #prepMain,body.invmode .viewbar,body.invmode .k
   .switch .track{transition:background .15s} .switch .track::after{transition:transform .15s}
   .btn:active,.tab:active,.seg button:active,.lchip:active,button.chip:active,.x:active{transform:scale(.97)}
 }
-/* ---------- voice count (prototype, only drawn when the voice flag is on) ---------- */
+/* ---------- voice count (drawn only where the browser has speech recognition) ---------- */
 .vbtn{min-height:44px;padding-inline:16px;border-color:var(--ink)}
 .vbtn svg{flex:none}
 .vbtn[aria-pressed=true]{background:var(--flag-fill);border-color:var(--flag-fill);color:var(--flag-fill-fg)}
@@ -681,6 +684,25 @@ const OPTIONAL = ['templates','inv'];
 const INV_CAMPS = ['RIDGE','SPRINGS','SM'];
 const INV_TOK = {RIDGE:'ridge',SPRINGS:'springs',SM:'sm'};
 const STARTER_LOCS = [['l_cool','Walk-in cooler'],['l_frz','Walk-in freezer'],['l_dry','Dry storage']];
+/* A suggested first setup for the campuses nobody has set up yet: which items go where, no counts.
+   Built from the summer 2026 order and prep sheets. It only fills the draft on this device when
+   someone presses the button; the kitchen lead corrects it, then pushes live. */
+const INV_STARTER = {
+  SPRINGS:[
+    ['l_cool','Walk-in cooler','APPLES|BACON|BALSAMIC VINAIGRETTE|BURGER LETTUCE|CHEESE|CHERRY TOMATO|CHOCOLATE MILK|COLE SLAW|CUCUMBER, SLICED|FRUIT SALAD|GUACAMOLE|HALF AND HALF|HARD BOILED EGG|ITALIAN DRESSING|LETTUCE MIX|ORANGE SLICES|PARMESAN CHEESE|POTATO SALAD|RANCH CUPS|SCRAMBLED EGG|SHREDDED LETTUCE|SLICED CHEESE|SLICED TOMATO|SOUR CREAM CUPS|WHITE MILK'],
+    ['l_frz','Walk-in freezer','BISCUIT|BREAKFAST POTATOES|BROCCOLI|BURGERS|BUTTER|CHEESE OMELET|CHICKEN SANDWICH FILETS|CHICKEN TENDERS|CRINKLE FRIES|CURLY FRIES|EGG BITES|FRENCH TOAST KRUSTEAZ|FRENCH TOAST STICKS|FRIED CHICKEN|GF BUN|GF CHICKEN TENDERS|GF MEATBALLS|GF MUFFIN|GF WRAP|GRILLED CHICKEN BREAST|MAC AND CHEESE|MANGO CHUNKS|MEATBALLS|MEATLOAF|NORMANDY BLEND VEG|PEPPERS + ONIONS|PITA CHICKEN|POTATO WEDGES|PULLED PORK|QUESO|ROLL|SAUSAGE|TACO BEEF'],
+    ['l_dry','Dry storage','APPLE COBBLER|BANANA PEPPERS|BBQ CUP|BBQ SAUCE|BLACK BEANS|BUNS|CHIPS|CHIPS TORTILLA YELLOW|CHOCOLATE OREO PUDDING|CINNAMON TOAST CRUNCH|CRAISINS|FRENCH FRY SEASONING|FRUIT LOOPS|GARLIC HERB SEASONING|GF PASTA|GRAVY|GREEN BEANS|HONEY MUSTARD|HOT DOG ROLL TOP SLICE|JELLY|KETCHUP|MARINARA SAUCE|MAYO|MUSTARD|OAT MILK|PEACH COBBLER|PEPPER|PICKLES|SALSA CUP|SCALLOPED POTATOES|TACO SHELLS|TORTILLA STRIPS'],
+    ['l_paper','Paper and disposables','BOWLS|CLING WRAP|CUPS|DISPOSABLE FULL PAN|DISPOSABLE HALF PAN|FORKS|GLOVES LG.|KNIVES|NAPKINS|PAPER TOWELS|PLATES|TO-GO BOXES|TOILET PAPER|TRASH BAGS'],
+    ['l_drink','Drinks and coffee','APPLE JUICE|COFFEE CUPS 8OZ|COFFEE FILTERS|FRUIT PUNCH|GROUND COFFEE'],
+    ['l_clean','Cleaning supplies','AIR FRESHENER REFILL|DEGREASER FLOOR CHEMICAL|FLOOR CLEANER CHEMICAL|HAND SOAP|MACHINE DETERGENT|PURELL WIPES|RAPID SPRAY CHEMICAL']],
+  SM:[
+    ['l_cool','Walk-in cooler','APPLES|BACON|BURGER LETTUCE|CHOCOLATE MILK|COLE SLAW|CREAM CHEESE FROSTING|FRUIT SALAD|GUACAMOLE|HALF AND HALF|KALE SALAD|ORANGE SLICES|PARMESAN CHEESE|POTATO SALAD|RANCH CUPS|RED PEPPER HUMMUS|SCRAMBLED EGG|SHREDDED CHEESE|SHREDDED LETTUCE|SLICED CHEESE|SLICED TOMATO|SOUR CREAM CUPS|TZATZIKI SAUCE|WHITE MILK'],
+    ['l_frz','Walk-in freezer','ALFREDO CHICKEN|ALFREDO SAUCE|BISCUIT|BONELESS WING CHICKEN|BREAKFAST POTATOES|BURGERS|BUTTER|CHEESE OMELET|CHICKEN SANDWICH FILETS|CHICKEN TENDERS|CINNAMON ROLL|CRINKLE FRIES|CURLY FRIES|EGG OMELET|FRIED CHICKEN|FRIED RICE|GF BONELESS WING CHICKEN|GF BUN|GF CHICKEN TENDERS|GF MEATBALLS|GF MUFFIN|GF WRAP|GRILLED CHICKEN|GRILLED CHICKEN BREAST|MAC AND CHEESE|MANGO CHUNKS|MEATBALLS|NORMANDY BLEND VEG|ONION RINGS|PEPPERS + ONIONS|PITA CHICKEN|PULLED PORK|QUESO|ROLL|SAUSAGE|STEAMED BROCCOLI|SWEET CARROTS|TACO BEEF|VERY BERRY BISCUIT'],
+    ['l_dry','Dry storage','APPLE COBBLER|BANANA|BBQ CUP|BBQ SAUCE|BLACK BEANS|BUNS|CHIPS|CHOCOLATE OREO PUDDING|CINNAMON TOAST CRUNCH|FRUIT CUP|FRUIT LOOPS|GF PASTA|GRAVY|GREEN BEANS|HONEY MUSTARD|JELLY|KETCHUP|MARINARA SAUCE|MAYO|MUSTARD|OAT MILK|OIL|ORANGE SAUCE|PEACH COBBLER|PENNE|PEPPER|PICKLES|PITA BREAD|SALSA CUP|SALT|SCALLOPED POTATOES|SPRAY OIL|TACO SHELLS'],
+    ['l_paper','Paper and disposables','ALUMINUM FOIL|BOWLS|CLING WRAP|CUPS|DISPOSABLE FULL PAN|DISPOSABLE HALF PAN|FORKS|GLOVES LG.|GLOVES MED.|GLOVES XL|KNIVES|NAPKINS|PAPER TOWELS|PLATES|SPOONS|TO-GO BOXES|TOILET PAPER|TRASH BAGS'],
+    ['l_drink','Drinks and coffee','APPLE JUICE|COFFEE CUPS 8OZ|COFFEE FILTERS|GROUND COFFEE|SUGAR PACKETS'],
+    ['l_clean','Cleaning supplies','HAND SOAP|PURELL WIPES']]
+};
 const LOG_MAX = 400;
 const KEYED = ['menus','loc','mealCount','serve','off','mt'];
 /* Where the live version is kept. On the website: the GitHub save relay (worker/worker.js),
@@ -1345,6 +1367,15 @@ function invLayout(c){
   secs.push({id:'',name:'Not assigned to a location',keys:all.filter(k=>!placed.has(k)),un:true});
   return {R,all,secs,placed};
 }
+/* offered only while no item at this campus has a location */
+function starterFor(c,L){ return L.placed.size?null:INV_STARTER[c]||null; }
+function loadStarter(c){
+  const st=starterFor(c,invLayout(c)); if(!st) return 0;
+  const R=invW(c), have=new Set(invItems()); let n=0;
+  st.forEach(([id,name,items])=>{ let l=R.locs.find(x=>x.id===id||x.name.toLowerCase()===name.toLowerCase());
+    if(!l){ l={id,name,items:[]}; R.locs.push(l); }
+    l.items=items.split('|').filter(k=>have.has(k)); n+=l.items.length; });
+  return n; }
 function invCounts(c){ const R=invRead(c), all=invItems(), bs=baseStock(invBase(),c);
   let n=0, ch=0; all.forEach(k=>{ if(hasNum(R.stock[k])) n++; });
   const keys=new Set(Object.keys(R.stock).concat(Object.keys(bs)));
@@ -1357,7 +1388,9 @@ function invLogEntries(out,invPush,who){
   INV_CAMPS.forEach(c=>{
     const cur=(out.inv&&out.inv.c&&out.inv.c[c]&&out.inv.c[c].stock)||{}, bs=baseStock(base,c);
     let ch=0; new Set(Object.keys(cur).concat(Object.keys(bs))).forEach(k=>{ if(String(cur[k]??'')!==String(bs[k]??'')) ch++; });
-    if(ch||(invPush&&c===PREF.invC)) res.push({at,by:who||'',c,n:list.filter(k=>hasNum(cur[k])).length,of:list.length,ch});
+    const n=list.filter(k=>hasNum(cur[k])).length;
+    /* setting up locations with nothing counted yet isn't a completed inventory */
+    if(ch||(n&&invPush&&c===PREF.invC)) res.push({at,by:who||'',c,n,of:list.length,ch});
   });
   return res;
 }
@@ -1392,7 +1425,10 @@ function renderInv(){
       +'<form class="leadd" id="locAdd"><input type="text" id="locName" placeholder="New location, e.g. Reach-in fridge" maxlength="40" aria-label="New location name"><button class="btn small primary" type="submit">Add location</button>'
       +'<span class="hint">Removing a location keeps its items and counts; they move to Not assigned.</span></form></div>';
   }
-  h+='</div><div class="invsecs">';
+  h+='</div>';
+  const st=starterFor(c,L);
+  if(st) h+='<section class="ticket invstart"><h3>Start '+esc(CAMP_NAME[c])+' with a suggested setup</h3><p>It puts common items into '+st.length+' storage locations, based on last summer’s order and prep sheets. These are guesses, so walk the kitchen and move anything that’s wrong. No counts are filled in, and nobody else sees it until you push live.</p><button class="btn primary" type="button" id="invStart">Load suggested setup</button></section>';
+  h+='<div class="invsecs">';
   L.secs.forEach(s=>{
     if(PREF.invLoc!=='all'&&!(PREF.invLoc==='_un'?s.un:PREF.invLoc===s.id)) return;
     if(s.un&&!s.keys.length) return;
@@ -1443,6 +1479,7 @@ function bindInv(){
   });
   v.addEventListener('click',e=>{
     const b=e.target.closest('button'); if(!b) return;
+    if(b.id==='invStart'){ const n=loadStarter(PREF.invC); PREF.invLoc='all'; savePref(); save(); renderInv(); status('Placed '+n+' items at '+CAMP_NAME[PREF.invC]+'. Check each location and move anything that’s wrong, then push live.'); return; }
     if(b.hasAttribute('data-voice')){ voiceToggle(b.closest('[data-sec]').dataset.sec); return; }
     if(b.dataset.ic){ PREF.invC=b.dataset.ic; PREF.invLoc='all'; invEdit=false; locDelArm=null; savePref(); setHash(); renderInv(); renderSync(); return; }
     if(b.dataset.lf){ PREF.invLoc=b.dataset.lf; savePref(); renderInv(); return; }
@@ -1486,7 +1523,7 @@ function renderInvPanel(){
   if(STORE&&STORE.kind==='claude') el.querySelectorAll('[data-by]').forEach(async s=>{ s.textContent=(await nameOf(s.dataset.by))||'Someone'; });
 }
 
-/* ---------- voice count (prototype, behind a flag) ----------
+/* ---------- voice count ----------
    On for everyone whose browser has speech recognition (Nate, Dec 4 2026). A device can opt out
    with localStorage.kpVoice = "0". Speech is turned into text by the browser's own speech
    service; this page sends no audio or transcript anywhere. Counts go through the same path as typing
