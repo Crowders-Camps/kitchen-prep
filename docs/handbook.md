@@ -1,6 +1,6 @@
 # Kitchen Prep Builder handbook
 
-How to use the kitchen prep tool, keep it running and fix common problems. Updated Dec 22, 2026.
+How to use the kitchen prep tool, keep it running and fix common problems. Updated Dec 26, 2026.
 
 This copy is public. Account owners, access steps and key details stay in the owner's private handbook. Never add them here.
 
@@ -50,7 +50,7 @@ Inventory uses the same index and the same live version as the prep sheets; it j
 2. Under **Storage locations**, tap a location to show only it, or **All**. **Edit locations** lets you add, rename, reorder or remove locations (removing one keeps its items and counts; they move to Not assigned).
 3. Add items to a location with the box at the bottom of that location, or move any item with its **Location** menu. Items with no location yet are listed under **Not assigned**.
 4. Type the amount on hand for each item, or tap **Voice count** and say it. Enter jumps to the next item. Blank means not counted; 0 means none on hand.
-5. Press **Push live**, confirm your name or initials, and press **Push live & log**. That saves every count and adds an entry to the log. Pushing with nothing changed still logs a completed count.
+5. Press **Push live**, confirm your first name and last initial, and press **Push live & log**. That saves every count and adds an entry to the log. Pushing with nothing changed still logs a completed count.
 
 **Suggested setup (in the preview until it is approved):** a campus with no items placed yet shows **Load suggested setup**. It adds six storage locations and places that campus's usual items in them. It fills in no counts and saves nothing until someone presses Push live. It is a starting point built from past order and prep sheets, so the kitchen lead should walk the shelves and fix it.
 
@@ -60,7 +60,7 @@ The inventory lists each product once: index rows that differ only by a day pref
 
 If a menu push and an inventory count happen at the same time, the page combines them automatically. You only get the "newer live version" choice when two people changed the same thing, such as the same campus's counts.
 
-Names in the log and on each pushed version are saved in the public repo's data, so use a first name and last initial, never a full name.
+Names in the log and on each pushed version are saved in the public repo's data, so use a first name and last initial, never a full name. The preview version shortens a full name for you.
 
 ### Voice count
 
