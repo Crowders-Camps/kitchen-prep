@@ -749,6 +749,9 @@ try{const r=localStorage.getItem(SYNCKEY); if(r) SY=Object.assign(SY,JSON.parse(
   const b=JSON.parse(SY.baseJSON); if(b&&b.menus&&Object.keys(b.menus).some(k=>OLDKEY_RE.test(k))) SY.baseJSON=JSON.stringify(sharedOf(Object.assign(defaults(),toDated(b,S.week))));}catch(e){}
 let PREF={campus:'all', meals:['breakfast','lunch','dinner'], view:false, auto:false, by:'', nameAsked:false, inv:false, invC:'RIDGE', invLoc:'all'};
 try{const r=localStorage.getItem(PREFKEY); if(r) PREF=Object.assign(PREF,JSON.parse(r));}catch(e){}
+/* The repo is public, so a typed name is saved as first name + last initial. Single words and initials stay as typed */
+function shortName(v){ const w=String(v||'').split('@')[0].trim().split(/\s+/).filter(Boolean); return w.length<2?(w[0]||''):w[0]+' '+w[w.length-1][0].toUpperCase()+'.'; }
+PREF.by=shortName(PREF.by);
 function savePref(){try{localStorage.setItem(PREFKEY,JSON.stringify(PREF));}catch(e){}}
 function isDirty(){return sharedJSON()!==SY.baseJSON;}
 let liveErr=false, autoTimer=null, STORE=null, LIVE=null, liveChecked=false, pushing=false, conflict=null;
@@ -2046,8 +2049,8 @@ async function renderSync(mode){
   if(STORE&&STORE.kind==='remote'&&(PREF.by||PREF.nameAsked)&&!pushing) btns+='<button class="linkbtn" type="button" data-sa="who">'+(PREF.by?'Editing as '+esc(PREF.by):'Add your name')+'</button>';
   if(syncMode==='name'){
     btns=PREF.inv
-      ?'<form class="pinf" id="namef"><label for="byIn">Who did this inventory?</label><input type="text" id="byIn" value="'+esc(PREF.by)+'" autocomplete="name" maxlength="60" required placeholder="Name or initials"><button class="btn small primary" type="submit">Push live &amp; log</button><button class="btn small quiet" type="button" id="nameCancel">Cancel</button></form>'
-      :'<form class="pinf" id="namef"><label for="byIn">Your name, shown in version history</label><input type="text" id="byIn" value="'+esc(PREF.by)+'" autocomplete="name" maxlength="60"><button class="btn small primary" type="submit">Push live</button><button class="btn small quiet" type="button" id="nameSkip">Push without a name</button></form>';
+      ?'<form class="pinf" id="namef"><label for="byIn">Who did this inventory?</label><input type="text" id="byIn" value="'+esc(PREF.by)+'" autocomplete="name" maxlength="60" required placeholder="First name, last initial"><button class="btn small primary" type="submit">Push live &amp; log</button><button class="btn small quiet" type="button" id="nameCancel">Cancel</button></form>'
+      :'<form class="pinf" id="namef"><label for="byIn">Your first name and last initial, shown in version history</label><input type="text" id="byIn" value="'+esc(PREF.by)+'" autocomplete="name" maxlength="60"><button class="btn small primary" type="submit">Push live</button><button class="btn small quiet" type="button" id="nameSkip">Push without a name</button></form>';
   }
   bar.dataset.state=state; tx.innerHTML=text; act.innerHTML=btns;
   const bi=document.getElementById('byIn'); if(bi&&typedVal!==null){ bi.value=typedVal; if(typedFocus) bi.focus(); }
@@ -2064,7 +2067,7 @@ async function renderSync(mode){
     };
   });
   const nf=document.getElementById('namef');
-  if(nf){ nf.onsubmit=e=>{e.preventDefault(); const nv=document.getElementById('byIn').value.trim();
+  if(nf){ nf.onsubmit=e=>{e.preventDefault(); const nv=shortName(document.getElementById('byIn').value);
       if(PREF.inv&&!nv){ status('Add your name or initials so the inventory log shows who did this count.',true); document.getElementById('byIn').focus(); return; }
       syncMode=null; PREF.by=nv; PREF.nameAsked=true; savePref(); if(PREF.inv||isDirty()||!LIVE) pushLive(false,false,true); else renderSync();};
     const sk=document.getElementById('nameSkip'); if(sk) sk.onclick=()=>{syncMode=null; PREF.nameAsked=true; savePref(); if(isDirty()||!LIVE) pushLive(false,false,true); else renderSync();};
