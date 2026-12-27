@@ -20,8 +20,8 @@ Crowders Camps' kitchen prep sheet tool and guest-facing menu. Static pages on G
 ## Working on it
 - Make changes on a branch and open a pull request; the owner merges. The Cloudflare "Workers Builds" check fails instantly on every branch except `main` (branch builds are off). It runs for real after the merge.
 - Voice count for inventory is live for everyone (Nate, Dec 4 2026) on browsers with speech recognition. A device can turn it off with `localStorage.kpVoice = '0'`. The `voice` link hash still works. Speech becomes text in the browser; nothing is pushed live by voice.
-- Voice quirks: Android Chrome marks half-heard words as final with confidence 0 and repeats finals; iOS can open the mic and never return words (WebKit bug 321436). `preview/index.html` handles both (`V_ANDROID`, `V_QUIET_MS`, `voiceFlush`). Not tested on real phones yet.
-- Inventory starter (`INV_STARTER`, preview only until approved): suggested locations and items for Springs and South Mountain, offered only while no item at that campus has a location. No counts, draft only. Items are matched by inventory key, so renaming an index item means updating the list.
+- Voice quirks: Android Chrome marks half-heard words as final with confidence 0 and repeats finals; iOS can open the mic and never return words (WebKit bug 321436). The page handles both (`V_ANDROID`, `V_QUIET_MS`, `voiceFlush`). Not tested on real phones yet.
+- Inventory starter (`INV_STARTER`): suggested locations and items for Springs and South Mountain, offered only while no item at that campus has a location. No counts, draft only. Items are matched by inventory key, so renaming an index item means updating the list.
 - When GitHub refuses the relay, the relay's error `detail` carries GitHub's message and rate-limit numbers. The relay's token never expires, which only works while the GitHub enterprise allows tokens with no expiry.
 
 ## Data model (live.json `state`)
