@@ -1,6 +1,6 @@
 # Kitchen Prep Builder handbook
 
-How to use the kitchen prep tool, keep it running and fix common problems. Updated Dec 26, 2026.
+How to use the kitchen prep tool, keep it running and fix common problems. Updated Dec 27, 2026.
 
 This copy is public. Account owners, access steps and key details stay in the owner's private handbook. Never add them here.
 
@@ -52,7 +52,7 @@ Inventory uses the same index and the same live version as the prep sheets; it j
 4. Type the amount on hand for each item, or tap **Voice count** and say it. Enter jumps to the next item. Blank means not counted; 0 means none on hand.
 5. Press **Push live**, confirm your first name and last initial, and press **Push live & log**. That saves every count and adds an entry to the log. Pushing with nothing changed still logs a completed count.
 
-**Suggested setup (in the preview until it is approved):** a campus with no items placed yet shows **Load suggested setup**. It adds six storage locations and places that campus's usual items in them. It fills in no counts and saves nothing until someone presses Push live. It is a starting point built from past order and prep sheets, so the kitchen lead should walk the shelves and fix it.
+**Suggested setup:** a campus with no items placed yet shows **Load suggested setup**. It adds six storage locations and places that campus's usual items in them. It fills in no counts and saves nothing until someone presses Push live. It is a starting point built from past order and prep sheets, so the kitchen lead should walk the shelves and fix it.
 
 The left panel shows the campus's **last completed inventory** (when, by whom, how many items counted), the last count at the other two campuses, and the campus's inventory log. Counts carry over until someone changes them.
 
@@ -60,15 +60,15 @@ The inventory lists each product once: index rows that differ only by a day pref
 
 If a menu push and an inventory count happen at the same time, the page combines them automatically. You only get the "newer live version" choice when two people changed the same thing, such as the same campus's counts.
 
-Names in the log and on each pushed version are saved in the public repo's data, so use a first name and last initial, never a full name. The preview version shortens a full name for you.
+Names in the log and on each pushed version are saved in the public repo's data, so use a first name and last initial, never a full name. The tool shortens a full name for you.
 
 ### Voice count
 
 Voice count shows on browsers with speech recognition. Tap it, then say the item and the number, such as "burgers four". Check the number on screen before you push. Speech becomes text through the browser, and nothing is pushed live by voice.
 
 - **It needs signal.** In a walk-in with no signal, type the counts.
-- **Android:** Chrome can send the same words more than once. The preview version filters the repeats.
-- **iPhone:** use Safari first. Some iOS versions turn the mic on and never return words, and speech may not work from the home screen icon. The preview version says so after about 12 seconds of silence. This is an Apple bug, so the fix is to type the counts.
+- **Android:** Chrome can send the same words more than once. The tool filters the repeats.
+- **iPhone:** use Safari first. Some iOS versions turn the mic on and never return words, and speech may not work from the home screen icon. The tool says so after about 12 seconds of silence. This is an Apple bug, so the fix is to type the counts.
 - **Turn it off on one device:** set `localStorage.kpVoice = '0'` in that browser.
 
 ## Maintaining it
